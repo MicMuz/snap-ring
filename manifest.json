@@ -1,0 +1,19 @@
+{
+  "name": "SNAP RING — One-Tap Cascade Puzzle",
+  "short_name": "SNAP RING",
+  "description": "One-tap concentric ring cascade puzzle built for Android & mobile web.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0B0F1A",
+  "theme_color": "#0B0F1A",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

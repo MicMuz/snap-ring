@@ -165,6 +165,28 @@ class SoundEngine {
     });
   }
 
+  playFeverIgnite() {
+    this.vibrate([25, 20, 35, 20, 50]);
+    if (!this.enabled) return;
+    this.unlock();
+    if (!this.ctx) return;
+
+    const chord = [523.25, 659.25, 783.99, 1046.5, 1318.51];
+    chord.forEach((f, idx) => {
+      const t = this.ctx.currentTime + idx * 0.04;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.16, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+      osc.connect(g);
+      g.connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.34);
+    });
+  }
+
   playGameOver() {
     this.vibrate([60, 40, 90]);
     if (!this.enabled) return;

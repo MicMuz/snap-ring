@@ -4,6 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#0B0F1A">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
   <title>SNAP RING — One-Tap Cascade Puzzle</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -33,12 +37,18 @@
       </div>
     </header>
 
-    <!-- Sub-HUD: Ring Counter / Perks / Daily Progress -->
+    <!-- Sub-HUD: Ring Counter / Fever Streak / Perks -->
     <div class="sub-hud">
       <div class="progress-chip" id="progress-chip">
         <span id="ring-status">RING 1</span>
         <span class="sep">•</span>
         <span id="next-perk-status">PERK IN 10</span>
+      </div>
+      <div class="fever-chip" id="fever-chip" aria-live="polite">
+        <span class="fever-pips" id="fever-pips">
+          <i class="pip"></i><i class="pip"></i><i class="pip"></i>
+        </span>
+        <span class="fever-label" id="fever-label">FEVER</span>
       </div>
       <div class="perk-icons" id="active-perks" aria-label="Active perks"></div>
     </div>

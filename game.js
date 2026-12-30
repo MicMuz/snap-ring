@@ -128,6 +128,9 @@ const ringStatusEl = document.getElementById("ring-status");
 const nextPerkEl = document.getElementById("next-perk-status");
 const activePerksEl = document.getElementById("active-perks");
 const maxComboEl = document.getElementById("max-combo-val");
+const feverChipEl = document.getElementById("fever-chip");
+const feverPipsEl = document.getElementById("fever-pips");
+const feverLabelEl = document.getElementById("fever-label");
 
 const modeEndlessBtn = document.getElementById("mode-endless");
 const modeDailyBtn = document.getElementById("mode-daily");
@@ -185,6 +188,10 @@ let dailyEmojiHistory = [];
 // New ring mechanics state
 let speedZoneSector = -1; // -1 = none, 0..5 = active golden 2x speed sector
 let zoneBoostActive = false; // 2x score multiplier for current turn
+let popStreak = 0; // Consecutive scoring snaps (3 ignites Fever Mode!)
+let feverTimer = 0; // Seconds remaining in Fever Mode (max 10)
+const FEVER_DURATION = 10;
+let scoredThisTurn = false;
 let lbViewMode = "endless";
 let playerName = (localStorage.getItem("snapring_player_name") || "YOU").slice(0, 12);
 playerNameInput.value = playerName;
@@ -343,6 +350,16 @@ function updateHUD() {
     badge.title = `${p.name}: ${p.desc}`;
     activePerksEl.appendChild(badge);
   }
+
+  // Fever streak pips & active state
+  const isFever = feverTimer > 0;
+  feverChipEl.classList.toggle("active", isFever);
+  document.body.classList.toggle("fever-active", isFever);
+  const pips = feverPipsEl.querySelectorAll(".pip");
+  pips.forEach((pip, idx) => {
+    pip.classList.toggle("lit", isFever || idx < popStreak);
+  });
+  feverLabelEl.textContent = isFever ? `🔥 2× ${Math.ceil(feverTimer)}s` : "FEVER";
 }
 
 /* === Initialization === */
@@ -364,6 +381,9 @@ function resetGame(newMode = mode) {
   dailyEmojiHistory = [];
   speedZoneSector = -1;
   zoneBoostActive = false;
+  popStreak = 0;
+  feverTimer = 0;
+  scoredThisTurn = false;
   particles = [];
   floaters = [];
   state = "playing";
@@ -423,6 +443,7 @@ function handleSnap() {
 
   ringsSnapped += 1;
   currentCascade = 0;
+  scoredThisTurn = false;
   incoming = null;
   state = "animating";
   animTimer = 0.13; // Crisp 130ms radial drop before checking matches
@@ -582,12 +603,21 @@ function checkMatchesAndCascade() {
       }
     }
 
-    // Score calculation (including Speed Zone 2x + unlock bonus)
+    // Score calculation (including Speed Zone 2x + Fever 2x + unlock bonus)
+    scoredThisTurn = true;
     const perkMult = activePerks.has("surge") && currentCascade >= 2 ? 1.5 : 1;
     const zoneMult = zoneBoostActive ? 2 : 1;
-    const gained = Math.round((totalPopped * 25 + totalUnlocked * 40) * currentCascade * perkMult * zoneMult);
+    const feverMult = feverTimer > 0 ? 2 : 1;
+    const gained = Math.round((totalPopped * 25 + totalUnlocked * 40) * currentCascade * perkMult * zoneMult * feverMult);
     score += gained;
     saveBest();
+
+    // Extra rainbow burst during Fever Mode
+    if (feverTimer > 0) {
+      for (let i = 0; i < 14; i++) {
+        spawnParticles(cx, cy, theme.colors[i % theme.colors.length], 1);
+      }
+    }
 
     // Juice: audio, hit-stop, screen shake, floater
     if (totalPopped > 0) sound.playPop(currentCascade - 1, totalPopped);
@@ -596,16 +626,17 @@ function checkMatchesAndCascade() {
     shakeTime = 0.14 + Math.min(currentCascade * 0.04, 0.18);
     shakeMag = 3 + Math.min(currentCascade * 2.5, 11);
 
-    const zoneTag = zoneBoostActive ? " ⚡2×" : "";
+    const totalBoost = zoneMult * feverMult;
+    const boostTag = totalBoost >= 4 ? " 🔥4×" : zoneBoostActive ? " ⚡2×" : feverTimer > 0 ? " 🔥2×" : "";
     const label =
       totalPopped === 0 && totalUnlocked > 0
         ? `🔓 UNLOCKED! +${gained}`
         : currentCascade >= 4
-          ? `${currentCascade}× MEGA! +${gained}${zoneTag}`
+          ? `${currentCascade}× MEGA! +${gained}${boostTag}`
           : currentCascade >= 2
-            ? `${currentCascade}× CASCADE! +${gained}${zoneTag}`
-            : `+${gained}${zoneTag}`;
-    spawnFloater(cx, cy - 10, label, currentCascade >= 2 || zoneBoostActive ? "#FFD166" : "#FFFFFF", currentCascade >= 2 ? 22 : 17);
+            ? `${currentCascade}× CASCADE! +${gained}${boostTag}`
+            : `+${gained}${boostTag}`;
+    spawnFloater(cx, cy - 10, label, currentCascade >= 2 || totalBoost > 1 ? "#FFD166" : "#FFFFFF", currentCascade >= 2 ? 22 : 17);
 
     // Core Clear Bonus!
     if (maxOccupiedLayer() === 0) {
@@ -665,6 +696,27 @@ function clearOuterLayers(count = 2) {
 }
 
 function finishTurn() {
+  // Update Fever Streak
+  if (scoredThisTurn) {
+    if (feverTimer > 0) {
+      feverTimer = Math.min(FEVER_DURATION, feverTimer + 2.5);
+    } else {
+      popStreak += 1;
+      if (popStreak >= 3) {
+        popStreak = 0;
+        feverTimer = FEVER_DURATION;
+        sound.playFeverIgnite();
+        spawnFloater(cx, cy - coreRadius - 32, "🔥 FEVER MODE! 2×", "#FFD166", 23);
+        const theme = currentTheme();
+        for (let i = 0; i < 28; i++) {
+          spawnParticles(cx, cy, theme.colors[i % theme.colors.length], 1);
+        }
+      }
+    }
+  } else {
+    popStreak = 0;
+  }
+
   // Daily mode victory check
   if (mode === "daily" && ringsSnapped >= DAILY_TOTAL_RINGS) {
     sound.playCoreClear();
@@ -1033,6 +1085,49 @@ function render(now, dt) {
     }
   }
 
+  // Ghost Drop Preview (shows exact landing alignment & highlights instant matches!)
+  if (incoming && state === "playing") {
+    const norm = ((incoming.angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+    const sectorShift = Math.round(norm / SECTOR_ANGLE) % SECTORS;
+
+    for (let i = 0; i < SECTORS; i++) {
+      const targetSector = (i + sectorShift) % SECTORS;
+      const col = board[targetSector];
+      const landingLayer = col.length;
+      if (landingLayer >= MAX_LAYERS) continue;
+
+      const colorIdx = incoming.colors[i];
+      const below = landingLayer > 0 ? col[landingLayer - 1] : null;
+      const isDirectMatch =
+        below && (below.color === colorIdx || colorIdx === WILD || below.color === WILD);
+
+      const gapAngle = 0.055;
+      const startA = targetSector * SECTOR_ANGLE - Math.PI / 2 + gapAngle / 2;
+      const endA = (targetSector + 1) * SECTOR_ANGLE - Math.PI / 2 - gapAngle / 2;
+      const innerR = Math.max(4, coreRadius + landingLayer * ringWidth + 3);
+      const outerR = innerR + ringWidth - 6;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, outerR, startA, endA);
+      ctx.arc(cx, cy, innerR, endA, startA, true);
+      ctx.closePath();
+
+      const colHex = colorIdx === WILD ? "#FFD166" : theme.colors[colorIdx] || "#FFFFFF";
+      ctx.fillStyle = colHex;
+      ctx.globalAlpha = isDirectMatch ? 0.28 + 0.1 * Math.sin(now * 0.015) : 0.1;
+      ctx.fill();
+
+      if (isDirectMatch) {
+        ctx.strokeStyle = colHex;
+        ctx.globalAlpha = 0.7;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
   // Draw spinning incoming outer ring (accelerates 1.45x inside Speed Zone)
   if (incoming) {
     if (state === "playing") {
@@ -1068,8 +1163,19 @@ function render(now, dt) {
   ctx.fillStyle = theme.core;
   ctx.fill();
   ctx.lineWidth = 2.5;
-  ctx.strokeStyle = shieldAvailable ? "#4EA8DE" : theme.coreStroke;
+  ctx.strokeStyle = feverTimer > 0 ? "#FFD166" : shieldAvailable ? "#4EA8DE" : theme.coreStroke;
   ctx.stroke();
+
+  // Golden Fever countdown ring around the core
+  if (feverTimer > 0) {
+    const ratio = Math.max(0, Math.min(1, feverTimer / FEVER_DURATION));
+    ctx.beginPath();
+    ctx.arc(cx, cy, coreR + 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+    ctx.strokeStyle = "#FFD166";
+    ctx.lineWidth = 3.5;
+    ctx.lineCap = "round";
+    ctx.stroke();
+  }
 
   // Core center label (combo or shield icon)
   ctx.fillStyle = getComputedStyle(document.body).getPropertyValue("--text").trim() || "#fff";
@@ -1137,6 +1243,14 @@ function loop(now) {
   lastTime = now;
 
   if (now >= hitStopUntil) {
+    if (feverTimer > 0 && state === "playing") {
+      const prevSec = Math.ceil(feverTimer);
+      feverTimer = Math.max(0, feverTimer - rawDt);
+      if (Math.ceil(feverTimer) !== prevSec || feverTimer === 0) {
+        updateHUD();
+      }
+    }
+
     if (state === "animating" && pendingStep) {
       animTimer -= rawDt;
       if (animTimer <= 0) {
@@ -1277,3 +1391,10 @@ window.addEventListener("resize", resizeCanvas);
 resizeCanvas();
 resetGame("endless");
 requestAnimationFrame(loop);
+
+// Register offline PWA Service Worker
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  });
+}

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#0B0F1A"/>
+  <!-- Outer Coral Arc -->
+  <path d="M 256 72 A 184 184 0 0 1 415.3 164 L 368.6 191 A 130 130 0 0 0 256 126 Z" fill="#FF5E6C"/>
+  <!-- Outer Mint Arc -->
+  <path d="M 415.3 184 A 184 184 0 0 1 415.3 328 L 368.6 301 A 130 130 0 0 0 368.6 211 Z" fill="#2EE59D"/>
+  <!-- Outer Gold Arc -->
+  <path d="M 405 348 A 184 184 0 0 1 107 348 L 153.7 321 A 130 130 0 0 0 358.3 321 Z" fill="#FFD166"/>
+  <!-- Outer Blue Arc -->
+  <path d="M 96.7 328 A 184 184 0 0 1 244 72.4 L 244 126.5 A 130 130 0 0 0 143.4 301 Z" fill="#4EA8DE"/>
+  <!-- Inner Ring -->
+  <circle cx="256" cy="256" r="92" fill="none" stroke="#2EE59D" stroke-width="26" stroke-dasharray="165 28" stroke-linecap="round"/>
+  <!-- Glowing Core -->
+  <circle cx="256" cy="256" r="52" fill="#1E2942" stroke="#FFD166" stroke-width="8"/>
+  <circle cx="256" cy="256" r="18" fill="#FFD166"/>
+</svg>
