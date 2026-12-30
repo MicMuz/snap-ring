@@ -327,15 +327,17 @@ class SoundEngine {
     while (this._nextStepTime < horizon) {
       this._playMusicStep(this._step, this._nextStepTime);
       this._nextStepTime += this._stepDuration();
-      this._step = (this._step + 1) % 64;
+      this._step = (this._step + 1) % 128;
     }
   }
 
   _playMusicStep(step, t) {
     const kit = this.kit;
-    const sectionB = step >= 32; // Bars 4..7 bring evolving melody + lush ninth
-    const bar = Math.floor(step / 8) % 4; // 0..3 within section
-    const beatInBar = step % 8;
+    const isMacroB = step >= 64; // Bars 8..15 introduce gentle counter-melody bell
+    const localStep = step % 64;
+    const sectionB = localStep >= 32; // Bars 4..7 bring evolving melody + lush ninth
+    const bar = Math.floor(localStep / 8) % 4; // 0..3 within section
+    const beatInBar = localStep % 8;
     const baseBass = kit.bass[bar];
     const bassFreq = sectionB && bar === 2 ? baseBass * 1.122 : baseBass;
 
@@ -359,6 +361,28 @@ class SoundEngine {
         osc.start(t);
         osc.stop(t + dur + 0.05);
       });
+    }
+
+    // Iter 14: Delicate high-register counter-melody bell in macro bars 8..15
+    if (isMacroB && !this.musicPaused && (beatInBar === 1 || beatInBar === 5)) {
+      const bellFreq = kit.notes[(bar * 2 + (beatInBar === 5 ? 3 : 1)) % kit.notes.length] * 2;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(bellFreq, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(this.musicFever ? 0.036 : 0.024, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
+      osc.connect(g);
+      g.connect(this.musicFilter);
+      if (this.shimmerSend) {
+        const send = this.ctx.createGain();
+        send.gain.value = 0.42;
+        g.connect(send);
+        send.connect(this.shimmerSend);
+      }
+      osc.start(t);
+      osc.stop(t + 0.45);
     }
 
     // Warm sub-bass groove (follows root & fifth subtly on non-Zen modes)
@@ -521,7 +545,14 @@ class SoundEngine {
     const kit = this.kit;
     const jitter = 0.985 + Math.random() * 0.03;
 
-    // Warm tactile body thud
+    // Warm tactile body thud with theme-matched resonance (Iter 12)
+    const bodyFilter = this.ctx.createBiquadFilter();
+    bodyFilter.type = "lowpass";
+    bodyFilter.frequency.value =
+      this.themeKey === "wood" || this.themeKey === "ember" ? 980 : 1850;
+    bodyFilter.Q.value = this.themeKey === "cyber" || this.themeKey === "ocean" ? 3.2 : 1.4;
+    bodyFilter.connect(this.sfxGain);
+
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = "triangle";
@@ -532,7 +563,7 @@ class SoundEngine {
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
 
     osc.connect(gain);
-    gain.connect(this.sfxGain);
+    gain.connect(bodyFilter);
     osc.start(now);
     osc.stop(now + 0.08);
 
@@ -555,7 +586,7 @@ class SoundEngine {
     }
   }
 
-  playPop(comboIndex = 0, clusterSize = 3) {
+  playPop(comboIndex = 0, clusterSize = 3, sectorPan = null) {
     this.vibrate(comboIndex >= 2 ? [20, 18, 30] : 22);
     if (!this._ready()) return;
 
@@ -563,7 +594,13 @@ class SoundEngine {
     const kit = this.kit;
     const jitter = 0.99 + Math.random() * 0.02;
     const freq = PENTATONIC[Math.min(comboIndex, PENTATONIC.length - 1)] * jitter;
-    const pan = comboIndex === 0 ? 0 : (comboIndex % 2 === 0 ? 1 : -1) * Math.min(0.65, 0.22 + comboIndex * 0.08);
+    // Iter 11: Use real spatial sector pan if supplied, else alternate wide on combos
+    const pan =
+      typeof sectorPan === "number" && Number.isFinite(sectorPan)
+        ? Math.max(-0.75, Math.min(0.75, sectorPan))
+        : comboIndex === 0
+          ? 0
+          : (comboIndex % 2 === 0 ? 1 : -1) * Math.min(0.65, 0.22 + comboIndex * 0.08);
     if (comboIndex >= 2) this._duckMusic(0.55, 0.28);
 
     // Filtered marimba/bell fundamental with subtle stereo spread
@@ -911,6 +948,62 @@ class SoundEngine {
       if (this.shimmerSend) g.connect(this.shimmerSend);
       osc.start(t);
       osc.stop(t + 0.4);
+    });
+  }
+
+  playAimStart() {
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(420, now);
+    osc.frequency.exponentialRampToValueAtTime(760, now + 0.14);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.075, now + 0.04);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+    osc.connect(g);
+    g.connect(this.sfxGain);
+    if (this.shimmerSend) g.connect(this.shimmerSend);
+    osc.start(now);
+    osc.stop(now + 0.2);
+  }
+
+  playReverseFlip() {
+    this.vibrate(12);
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(680, now);
+    osc.frequency.exponentialRampToValueAtTime(340, now + 0.09);
+    osc.frequency.exponentialRampToValueAtTime(780, now + 0.18);
+    g.gain.setValueAtTime(0.11, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    osc.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.22);
+  }
+
+  playGhostPhase() {
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    [880, 1174.66].forEach((f, idx) => {
+      const t = now + idx * 0.06;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.08, t + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      if (this.shimmerSend) g.connect(this.shimmerSend);
+      osc.start(t);
+      osc.stop(t + 0.36);
     });
   }
 

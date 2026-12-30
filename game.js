@@ -565,9 +565,11 @@ function spawnIncoming(isFirst = false) {
       } else if ((ringsSnapped + 1) % 12 === 0) {
         twist = "reverse";
         dir = -dir;
+        if (sound.playReverseFlip) sound.playReverseFlip();
         showToast("⇄ Reverse Spin!");
       } else if ((ringsSnapped + 1) % 15 === 0) {
         twist = "ghost";
+        if (sound.playGhostPhase) sound.playGhostPhase();
         showToast("👻 Ghost Ring!");
       }
     }
@@ -956,16 +958,42 @@ function checkMatchesAndCascade() {
       }
     }
 
+    // Iter 11: Compute stereo pan from popped cluster sector angle (-0.75..+0.75)
+    let panSum = 0;
+    let panCount = 0;
+    for (const cluster of clusters) {
+      for (const [cs] of cluster.cells) {
+        const a = cs * SECTOR_ANGLE + SECTOR_ANGLE / 2 - Math.PI / 2;
+        panSum += Math.cos(a) * 0.72;
+        panCount += 1;
+      }
+    }
+    const popPan = panCount > 0 ? panSum / panCount : 0;
+
     // Juice: audio, hit-stop, screen shake, beat pulse, floater
-    if (totalPopped > 0) sound.playPop(currentCascade - 1, totalPopped);
-    corePulse = 1;
+    if (totalPopped > 0) sound.playPop(currentCascade - 1, totalPopped, popPan);
+    corePulse = Math.min(1.35, 0.72 + totalPopped * 0.08 + currentCascade * 0.1);
     beatPulses.push({
       radius: coreRadius,
       maxRadius: coreRadius + (MAX_LAYERS + 1.4) * ringWidth,
       color: currentCascade >= 2 || feverTimer > 0 ? "#FFD166" : theme.coreStroke,
-      alpha: Math.min(0.85, 0.45 + currentCascade * 0.12),
+      alpha: Math.min(0.88, 0.45 + currentCascade * 0.12),
       width: 2.5 + Math.min(currentCascade * 1.5, 6)
     });
+    // Iter 8: Double-ring expanding shockwave on 3x+ cascades
+    if (currentCascade >= 3) {
+      beatPulses.push({
+        radius: Math.max(4, coreRadius * 0.55),
+        maxRadius: coreRadius + (MAX_LAYERS + 0.8) * ringWidth,
+        color: "#FFFFFF",
+        alpha: 0.6,
+        width: 2
+      });
+    }
+    // Iter 9: Crisp white spark glints at core center on big clusters
+    if (totalPopped >= 4) {
+      spawnParticles(cx, cy, "#FFFFFF", Math.min(12, totalPopped + 2));
+    }
     hitStopUntil = performance.now() + (currentCascade >= 2 ? 42 : 24);
     shakeTime = 0.14 + Math.min(currentCascade * 0.04, 0.18);
     shakeMag = 3 + Math.min(currentCascade * 2.5, 11);
@@ -1605,16 +1633,20 @@ function drawArcSegment(sector, layer, colorIdx, scale = 1, flash = 0, angleOffs
   ctx.arc(cx, cy, innerR, endA, startA, true);
   ctx.closePath();
 
-  // Bomb Arc highlight & glyph
+  // Bomb Arc highlight, pulsing ember halo & glyph
   if (bomb) {
-    ctx.strokeStyle = "#FF5E6C";
-    ctx.lineWidth = 2.4;
+    ctx.save();
+    ctx.shadowColor = "#FF5E6C";
+    ctx.shadowBlur = 10 + 6 * Math.sin(performance.now() * 0.012);
+    ctx.strokeStyle = "#FF8FA3";
+    ctx.lineWidth = 2.5;
     ctx.stroke();
+    ctx.restore();
     const midA = (startA + endA) / 2;
     const midR = (innerR + outerR) / 2;
-    ctx.fillStyle = "rgba(255, 94, 108, 0.28)";
+    ctx.fillStyle = "rgba(255, 94, 108, 0.34)";
     ctx.beginPath();
-    ctx.arc(cx + Math.cos(midA) * midR, cy + Math.sin(midA) * midR, Math.max(7, ringWidth * 0.36), 0, Math.PI * 2);
+    ctx.arc(cx + Math.cos(midA) * midR, cy + Math.sin(midA) * midR, Math.max(7, ringWidth * 0.38), 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = "#FFFFFF";
     ctx.font = `700 ${Math.max(10, Math.round(ringWidth * 0.5))}px system-ui, sans-serif`;
@@ -1622,15 +1654,22 @@ function drawArcSegment(sector, layer, colorIdx, scale = 1, flash = 0, angleOffs
     ctx.textBaseline = "middle";
     ctx.fillText("💣", cx + Math.cos(midA) * midR, cy + Math.sin(midA) * midR + 1);
   } else if (locked) {
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.88)";
-    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.9)";
+    ctx.lineWidth = 2.3;
+    ctx.stroke();
+
+    // Subtle metallic armored inner bevel stripe
+    ctx.beginPath();
+    ctx.arc(cx, cy, (innerR + outerR) * 0.5, startA + 0.06, endA - 0.06);
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
+    ctx.lineWidth = Math.max(1.5, ringWidth * 0.12);
     ctx.stroke();
 
     const midA = (startA + endA) / 2;
     const midR = (innerR + outerR) / 2;
-    ctx.fillStyle = "rgba(11, 15, 26, 0.74)";
+    ctx.fillStyle = "rgba(11, 15, 26, 0.78)";
     ctx.beginPath();
-    ctx.arc(cx + Math.cos(midA) * midR, cy + Math.sin(midA) * midR, Math.max(6, ringWidth * 0.34), 0, Math.PI * 2);
+    ctx.arc(cx + Math.cos(midA) * midR, cy + Math.sin(midA) * midR, Math.max(6, ringWidth * 0.35), 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = "#FFFFFF";
@@ -1671,6 +1710,15 @@ function render(now, dt) {
     const sy = (Math.random() - 0.5) * 2 * shakeMag * (shakeTime / 0.25);
     ctx.translate(sx, sy);
   }
+
+  // Iter 5: Theme-matched soft atmospheric radial backdrop glow
+  ctx.save();
+  const bgGlow = ctx.createRadialGradient(cx, cy, coreRadius * 0.4, cx, cy, Math.min(w, h) * 0.56);
+  bgGlow.addColorStop(0, feverTimer > 0 ? "rgba(255, 209, 102, 0.12)" : `${theme.coreStroke}1A`);
+  bgGlow.addColorStop(1, "rgba(0, 0, 0, 0)");
+  ctx.fillStyle = bgGlow;
+  ctx.fillRect(0, 0, w, h);
+  ctx.restore();
 
   // Ambient drifting stardust motes (speed up & glow gold during Fever Mode)
   const moteBoost = feverTimer > 0 ? 2.4 : mode === "zen" ? 0.65 : 1;
@@ -1723,15 +1771,20 @@ function render(now, dt) {
     ctx.restore();
   }
 
-  // Danger Line (hidden in Zen Mode; pulses urgently on near-miss layers 5-6)
+  // Danger Line (hidden in Zen/Blitz; pulses with caution halo on near-miss layers 5-6)
   const topLayer = maxOccupiedLayer();
-  if (mode !== "zen") {
+  if (mode !== "zen" && mode !== "blitz") {
     const nearDanger = topLayer >= MAX_LAYERS - 2;
-    const pulse = nearDanger ? 0.55 + 0.45 * Math.sin(now * 0.012) : 0.32;
+    const critical = topLayer >= MAX_LAYERS - 1;
+    const pulse = nearDanger ? 0.55 + 0.45 * Math.sin(now * (critical ? 0.016 : 0.011)) : 0.32;
     ctx.save();
+    if (critical) {
+      ctx.shadowColor = theme.danger;
+      ctx.shadowBlur = 12 + 8 * Math.sin(now * 0.016);
+    }
     ctx.strokeStyle = theme.danger;
     ctx.globalAlpha = pulse;
-    ctx.lineWidth = nearDanger ? 3 : 2;
+    ctx.lineWidth = critical ? 3.4 : nearDanger ? 2.8 : 2;
     ctx.setLineDash([8, 7]);
     ctx.beginPath();
     ctx.arc(cx, cy, dangerR + 1, 0, Math.PI * 2);
@@ -1739,7 +1792,7 @@ function render(now, dt) {
     ctx.restore();
   }
 
-  // Golden Speed Zone (2x overdrive sector beam + outer arc)
+  // Golden Speed Zone (2x overdrive sector radiant gradient beam + outer arc)
   const pointerInZone =
     incoming && speedZoneSector !== -1 && getPointerSector(incoming.angle) === speedZoneSector;
 
@@ -1747,18 +1800,25 @@ function render(now, dt) {
     const zs = speedZoneSector * SECTOR_ANGLE - Math.PI / 2;
     const ze = zs + SECTOR_ANGLE;
     ctx.save();
+    const beamGrad = ctx.createRadialGradient(cx, cy, coreRadius, cx, cy, dangerR + ringWidth * 0.9);
+    beamGrad.addColorStop(0, "rgba(255, 209, 102, 0.02)");
+    beamGrad.addColorStop(0.65, pointerInZone ? "rgba(255, 209, 102, 0.24)" : "rgba(255, 209, 102, 0.1)");
+    beamGrad.addColorStop(1, pointerInZone ? "rgba(255, 209, 102, 0.36)" : "rgba(255, 209, 102, 0.16)");
     ctx.beginPath();
     ctx.moveTo(cx, cy);
     ctx.arc(cx, cy, dangerR + ringWidth * 0.9, zs, ze);
     ctx.closePath();
-    ctx.fillStyle = pointerInZone ? "rgba(255, 209, 102, 0.22)" : "rgba(255, 209, 102, 0.09)";
+    ctx.fillStyle = beamGrad;
     ctx.fill();
 
+    ctx.shadowColor = "#FFD166";
+    ctx.shadowBlur = pointerInZone ? 14 : 6;
     ctx.strokeStyle = "#FFD166";
     ctx.lineWidth = pointerInZone ? 5 : 3;
     ctx.beginPath();
     ctx.arc(cx, cy, dangerR + 4, zs + 0.03, ze - 0.03);
     ctx.stroke();
+    ctx.shadowBlur = 0;
 
     const midA = (zs + ze) / 2;
     const labelR = dangerR - ringWidth * 0.55;
@@ -1770,19 +1830,25 @@ function render(now, dt) {
     ctx.restore();
   }
 
-  // Draw stacked board segments (smooth spring interpolation)
+  // Iter 6: Draw stacked board segments (damped magnetic spring physics)
   for (let s = 0; s < SECTORS; s++) {
     const col = board[s];
     for (let l = 0; l < col.length; l++) {
       const cell = col[l];
-      cell.curLayer += (l - cell.curLayer) * Math.min(1, dt * 22);
+      const disp = l - cell.curLayer;
+      cell.curLayerVel = ((cell.curLayerVel || 0) + disp * 260 * dt) * Math.pow(0.06, dt);
+      cell.curLayer += cell.curLayerVel * dt;
+      if (Math.abs(disp) < 0.002 && Math.abs(cell.curLayerVel) < 0.01) {
+        cell.curLayer = l;
+        cell.curLayerVel = 0;
+      }
       cell.scale += (1 - cell.scale) * Math.min(1, dt * 16);
       if (cell.flash > 0) cell.flash = Math.max(0, cell.flash - dt * 3.5);
       drawArcSegment(s, cell.curLayer, cell.color, cell.scale, cell.flash, 0, 1, cell.locked, cell.bomb);
     }
   }
 
-  // Ghost Drop Preview (shows exact landing alignment & highlights instant matches!)
+  // Iter 7: Ghost Drop Preview (match pulse + caution tint when near Danger Line)
   if (incoming && state === "playing") {
     const norm = ((incoming.angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
     const sectorShift = Math.round(norm / SECTOR_ANGLE) % SECTORS;
@@ -1797,6 +1863,7 @@ function render(now, dt) {
       const below = landingLayer > 0 ? col[landingLayer - 1] : null;
       const isDirectMatch =
         below && (below.color === colorIdx || colorIdx === WILD || below.color === WILD);
+      const isDangerDrop = mode !== "zen" && mode !== "blitz" && landingLayer >= MAX_LAYERS - 1;
 
       const gapAngle = 0.055;
       const startA = targetSector * SECTOR_ANGLE - Math.PI / 2 + gapAngle / 2;
@@ -1811,43 +1878,69 @@ function render(now, dt) {
       ctx.closePath();
 
       const colHex = colorIdx === WILD ? "#FFD166" : theme.colors[colorIdx] || "#FFFFFF";
-      ctx.fillStyle = colHex;
-      ctx.globalAlpha = isDirectMatch ? 0.28 + 0.1 * Math.sin(now * 0.015) : 0.1;
+      ctx.fillStyle = isDangerDrop && !isDirectMatch ? theme.danger : colHex;
+      ctx.globalAlpha = isDirectMatch
+        ? 0.3 + 0.12 * Math.sin(now * 0.016)
+        : isDangerDrop
+          ? 0.24 + 0.08 * Math.sin(now * 0.02)
+          : 0.1;
       ctx.fill();
 
-      if (isDirectMatch) {
-        ctx.strokeStyle = colHex;
-        ctx.globalAlpha = 0.7;
-        ctx.lineWidth = 1.6;
+      if (isDirectMatch || isDangerDrop) {
+        ctx.strokeStyle = isDirectMatch ? colHex : theme.danger;
+        ctx.globalAlpha = isDirectMatch ? 0.8 : 0.65;
+        ctx.lineWidth = isDirectMatch ? 1.9 : 1.5;
         ctx.stroke();
       }
       ctx.restore();
     }
   }
 
-  // Draw spinning incoming outer ring (accelerates 1.45x inside Speed Zone)
+  // Draw spinning incoming outer ring (accelerates 1.45x in Speed Zone, slows 0.38x in Hold-to-Aim)
   if (incoming) {
     if (state === "playing") {
       const zoneAccel = pointerInZone ? 1.45 : 1;
-      incoming.angle += incoming.omega * zoneAccel * dt;
+      const aimMult = aimSlowActive ? 0.38 : 1;
+      incoming.angle += incoming.omega * zoneAccel * aimMult * dt;
+    }
+
+    // Iter 1: Golden Boss Ring pulsing outer halo
+    if (incoming.isBoss) {
+      const bossR = coreRadius + (incoming.radiusLayer + 0.5) * ringWidth;
+      ctx.save();
+      ctx.strokeStyle = "#FFD166";
+      ctx.shadowColor = "#FFD166";
+      ctx.shadowBlur = 16 + 8 * Math.sin(now * 0.012);
+      ctx.globalAlpha = 0.55 + 0.25 * Math.sin(now * 0.01);
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, bossR + ringWidth * 0.58, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // Ghost Ring subtle opacity pulse
     const ghostAlpha =
       incoming.twist === "ghost"
-        ? 0.42 + 0.54 * (0.5 + 0.5 * Math.sin(now * 0.006))
+        ? 0.38 + 0.58 * (0.5 + 0.5 * Math.sin(now * 0.0065))
         : 0.96;
 
-    // Motion-trail smears during Fever Mode, Speed Zone, or 3x+ cascade
+    // Iter 8: Additive motion-trail smears during Fever Mode, Speed Zone, or 3x+ cascade
     if (feverTimer > 0 || pointerInZone || currentCascade >= 3) {
       const trailDir = incoming.omega >= 0 ? -1 : 1;
-      [0.08, 0.16].forEach((lag, idx) => {
+      ctx.save();
+      if (feverTimer > 0 || currentCascade >= 4) {
+        ctx.globalCompositeOperation = "lighter";
+      }
+      [0.075, 0.155, 0.23].forEach((lag, idx) => {
+        if (idx === 2 && feverTimer <= 0 && currentCascade < 4) return;
         const tAngle = incoming.angle + trailDir * lag;
-        const tAlpha = idx === 0 ? 0.22 : 0.1;
+        const tAlpha = idx === 0 ? 0.24 : idx === 1 ? 0.13 : 0.06;
         for (let i = 0; i < SECTORS; i++) {
           drawArcSegment(i, incoming.radiusLayer, incoming.colors[i], 0.9, 0, tAngle, tAlpha, false, false);
         }
       });
+      ctx.restore();
     }
 
     for (let i = 0; i < SECTORS; i++) {
@@ -1858,12 +1951,25 @@ function render(now, dt) {
         incoming.radiusLayer,
         incoming.colors[i],
         0.92,
-        pointerInZone ? 0.22 : 0.08,
+        pointerInZone ? 0.24 : incoming.isBoss ? 0.16 : 0.08,
         incoming.angle,
         ghostAlpha,
         isLocked,
         isBomb
       );
+    }
+
+    // Iter 1: Reverse-spin directional indicator badge above incoming ring
+    if (incoming.twist === "reverse") {
+      const revR = coreRadius + (incoming.radiusLayer + 1.15) * ringWidth;
+      ctx.save();
+      ctx.fillStyle = "#38BDF8";
+      ctx.font = "800 13px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.globalAlpha = 0.85;
+      ctx.fillText("⇄", cx, cy - revR);
+      ctx.restore();
     }
 
     // Glowing Speed Zone pointer marker on sector 0 when Speed Zone is active
@@ -1879,6 +1985,25 @@ function render(now, dt) {
       ctx.fill();
       ctx.restore();
     }
+  }
+
+  // Iter 10: Subtle inward-drifting blue focus lines during Hold-to-Aim
+  if (aimSlowActive) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.34)";
+    ctx.lineWidth = 1.6;
+    const outerMax = Math.min(w, h) * 0.49;
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2 + now * 0.0005;
+      const phase = ((now * 0.0018 + k * 0.17) % 1);
+      const r1 = outerMax - phase * (outerMax - coreRadius * 2.2);
+      const r2 = r1 - 14;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+      ctx.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   // Draw Fever hue-shifting radial aura behind the core
@@ -1925,6 +2050,18 @@ function render(now, dt) {
   ctx.lineWidth = 2.5;
   ctx.strokeStyle = feverTimer > 0 ? "#FFD166" : shieldAvailable ? "#4EA8DE" : theme.coreStroke;
   ctx.stroke();
+
+  // Iter 4: Subtle pulsing inner ring on unlocked Core Skins
+  if (selectedCoreSkin !== "classic") {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, coreR * (0.62 + 0.04 * Math.sin(now * 0.004)), 0, Math.PI * 2);
+    ctx.strokeStyle = feverTimer > 0 ? "#FFD166" : theme.coreStroke;
+    ctx.globalAlpha = 0.25;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.restore();
+  }
 
   if (selectedCoreSkin === "star") {
     ctx.save();
