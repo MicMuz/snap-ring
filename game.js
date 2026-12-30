@@ -1077,22 +1077,27 @@ function cellCenter(sector, layer) {
 }
 
 const MAX_PARTICLES = 140;
+const PARTICLE_SHAPES = ["dot", "shard", "diamond"];
 function spawnParticles(x, y, color, count = 10) {
   for (let i = 0; i < count; i++) {
     if (particles.length >= MAX_PARTICLES) {
       particles.shift();
     }
     const a = Math.random() * Math.PI * 2;
-    const sp = 60 + Math.random() * 190;
+    const sp = 68 + Math.random() * 210;
+    const shape = PARTICLE_SHAPES[i % PARTICLE_SHAPES.length];
     particles.push({
       x,
       y,
       vx: Math.cos(a) * sp,
       vy: Math.sin(a) * sp,
-      life: 0.45 + Math.random() * 0.25,
+      life: 0.42 + Math.random() * 0.28,
       maxLife: 0.7,
-      size: 2.5 + Math.random() * 3.5,
-      color
+      size: shape === "dot" ? 2.5 + Math.random() * 3.5 : 3.2 + Math.random() * 3.8,
+      color,
+      shape,
+      rot: Math.random() * Math.PI * 2,
+      vr: shape === "dot" ? 0 : (Math.random() - 0.5) * 14
     });
   }
 }
@@ -2200,38 +2205,71 @@ function render(now, dt) {
     ctx.translate(sx, sy);
   }
 
-  // Iter 5: Theme-matched soft atmospheric radial backdrop glow
+  // Mode-adaptive soft atmospheric radial backdrop glow (Passes 1-7)
   ctx.save();
-  const bgGlow = ctx.createRadialGradient(cx, cy, coreRadius * 0.4, cx, cy, Math.min(w, h) * 0.56);
-  bgGlow.addColorStop(0, feverTimer > 0 ? "rgba(255, 209, 102, 0.12)" : `${theme.coreStroke}1A`);
+  const bgGlow = ctx.createRadialGradient(cx, cy, coreRadius * 0.35, cx, cy, Math.min(w, h) * 0.58);
+  const bgTint =
+    feverTimer > 0
+      ? "rgba(255, 209, 102, 0.16)"
+      : mode === "rush"
+        ? "rgba(255, 94, 108, 0.14)"
+        : mode === "zen"
+          ? "rgba(46, 229, 157, 0.11)"
+          : mode === "blitz"
+            ? "rgba(56, 189, 248, 0.13)"
+            : mode === "puzzle"
+              ? "rgba(167, 139, 250, 0.12)"
+              : `${theme.coreStroke}1A`;
+  bgGlow.addColorStop(0, bgTint);
+  bgGlow.addColorStop(0.65, "rgba(0, 0, 0, 0.04)");
   bgGlow.addColorStop(1, "rgba(0, 0, 0, 0)");
   ctx.fillStyle = bgGlow;
   ctx.fillRect(0, 0, w, h);
   ctx.restore();
 
   // Ambient drifting stardust motes (speed up & glow gold during Fever Mode)
-  const moteBoost = feverTimer > 0 ? 2.4 : mode === "zen" ? 0.65 : 1;
+  const moteBoost = feverTimer > 0 ? 2.4 : mode === "rush" ? 1.55 : mode === "zen" ? 0.65 : 1;
   ctx.save();
   for (let i = 0; i < motes.length; i++) {
     const m = motes[i];
     m.angle += m.speed * moteBoost * dt;
     const r = Math.min(w, h) * 0.48 * m.dist + Math.sin(now * 0.001 + i) * 6;
     const twinkle = 0.65 + 0.35 * Math.sin(now * 0.003 + i * 2.1);
-    ctx.globalAlpha = m.alpha * twinkle * (feverTimer > 0 ? 1.65 : 1);
-    ctx.fillStyle = feverTimer > 0 ? "#FFD166" : theme.coreStroke;
+    ctx.globalAlpha = m.alpha * twinkle * (feverTimer > 0 ? 1.7 : 1);
+    ctx.fillStyle = feverTimer > 0 ? "#FFD166" : mode === "rush" ? "#FF5E6C" : theme.coreStroke;
     ctx.beginPath();
     ctx.arc(cx + Math.cos(m.angle) * r, cy + Math.sin(m.angle) * r, m.size, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
 
-  // Subtle concentric guide rings + sector spokes
+  // Subtle concentric guide rings + dashed precision ring + Boss orbital sparks
   ctx.strokeStyle = theme.gridLine;
   ctx.lineWidth = 1;
   for (let l = 1; l <= MAX_LAYERS; l++) {
+    ctx.save();
+    if (l === MAX_LAYERS - 1) {
+      ctx.setLineDash([4, 6]);
+    }
     ctx.beginPath();
     ctx.arc(cx, cy, coreRadius + l * ringWidth, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.restore();
+  }
+  if (incoming && incoming.isBoss) {
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    const orbitR = coreRadius + (incoming.radiusLayer || MAX_LAYERS + 1.15) * ringWidth + 8;
+    for (let k = 0; k < 6; k++) {
+      const a = now * 0.0024 + (k * Math.PI) / 3;
+      const pulse = 0.55 + 0.45 * Math.sin(now * 0.008 + k);
+      ctx.globalAlpha = 0.55 * pulse;
+      ctx.fillStyle = "#FFD166";
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(a) * orbitR, cy + Math.sin(a) * orbitR, 2.2 + pulse * 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
   const dangerR = coreRadius + MAX_LAYERS * ringWidth;
   for (let s = 0; s < SECTORS; s++) {
@@ -3224,6 +3262,7 @@ function renderSpeedChoices() {
     btn.addEventListener("click", () => {
       speedPreset = p.id;
       localStorage.setItem("snapring_speed_preset", p.id);
+      if (sound.setSpeedPreset) sound.setSpeedPreset(p.id);
       sound.playUiClick();
       renderSpeedChoices();
       if (incoming && mode !== "puzzle") {

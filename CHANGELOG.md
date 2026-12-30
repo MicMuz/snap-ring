@@ -2,6 +2,13 @@
 
 All notable changes to **SNAP RING** are documented here. Every `.1` release ships a concrete feature or platform upgrade.
 
+## [5.1.0] — 2026-12-31
+- **25-Pass Graphics, Sound, Animation, Music & FX Polish:**
+  - **Graphics & Arena:** Mode-adaptive radial backdrop glows (`rush`, `zen`, `blitz`, `puzzle`, `fever`), dashed precision warning lane ring, rotating golden orbital sparks on active Boss Rings, and faster crimson/gold stardust motes.
+  - **FX & Particles:** Activated spinning `shard` and `diamond` particle variety in `spawnParticles()` (within `MAX_PARTICLES = 140`).
+  - **Animations & UI:** Elastic `.score-value.bump` spring with glow, breathing `.fever-chip` glow during Fever Mode, springy toast transition, dialog backdrop fade-in, and crisp `:focus-visible` outlines.
+  - **Sounds & Music:** Smooth ambient stem volume crossfade (`_rampAmbientVolume`), speed-preset music `playbackRate` coupling (`0.94×` Chill / `1.0×` Normal / `1.08×` Turbo), and deeper `65.41 Hz` sub-octave brass harmonic on `playBossAppear()`.
+
 ## [5.0.0] — 2026-12-31
 - Major progression & UX milestone (`versionCode 6`, `versionName "5.0.0"`, `snap-ring-v20`).
 - Verified `11/11` unit tests, smoke checks, Android sync, fresh **29 MB** APK build, and live CI.

@@ -1057,8 +1057,8 @@ class SoundEngine {
     if (!this._ready()) return;
     this._duckMusic(0.35, 0.7);
     const now = this.ctx.currentTime;
-    // Deep brass-like low swell
-    [130.81, 196.0, 261.63].forEach((f, idx) => {
+    // Deep brass-like low swell with sub-octave punch
+    [65.41, 130.81, 196.0, 261.63].forEach((f, idx) => {
       const osc = this.ctx.createOscillator();
       const lp = this.ctx.createBiquadFilter();
       const g = this.ctx.createGain();
