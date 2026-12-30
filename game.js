@@ -108,7 +108,11 @@ const MILESTONES = [
   { id: "core_clear", icon: "💎", title: "Core Architect", desc: "Clear the board • Unlocks Ocean Glass" },
   { id: "fever_ignite", icon: "🔥", title: "Fever Rider", desc: "Ignite Fever Mode • Unlocks Cyber Glass" },
   { id: "mega_score", icon: "👑", title: "Ring Master", desc: "Score 2,500+ in one run • Unlocks Sakura Ink" },
-  { id: "daily_win", icon: "📅", title: "Daily Champion", desc: "Beat Daily Ring • Unlocks Ember Gold" }
+  { id: "daily_win", icon: "📅", title: "Daily Champion", desc: "Beat Daily Ring • Unlocks Ember Gold" },
+  { id: "boss_wave_3", icon: "🛡️", title: "Boss Slayer", desc: "Reach Wave 3 in Boss Rush" },
+  { id: "streak_10", icon: "🚀", title: "Chain Master", desc: "Hit a 10× consecutive scoring streak" },
+  { id: "puzzle_10", icon: "🧩", title: "Puzzle Adept", desc: "Clear 10 stages in Puzzle mode" },
+  { id: "puzzle_master", icon: "⭐", title: "Star Collector", desc: "Earn 30+ total stars in Puzzle mode" }
 ];
 
 const PERK_POOL = [
@@ -1285,6 +1289,8 @@ function finishTurn() {
       spawnFloater(cx, cy - coreRadius - 56, `⚡ ${currentRunStreak}× STREAK +${bonus}`, "#38BDF8", 19);
       showToast(`⚡ ${currentRunStreak}-Ring Scoring Streak! +${bonus} bonus`);
     }
+    if (currentRunStreak >= 10) unlockMilestone("streak_10");
+    if (mode === "rush" && ringsSnapped >= 6) unlockMilestone("boss_wave_3");
     if (feverTimer > 0) {
       feverTimer = Math.min(FEVER_DURATION, feverTimer + 2.5);
     } else {
@@ -1336,6 +1342,9 @@ function finishTurn() {
         puzzleStars[stage.id] = stars;
         savePuzzleStars();
       }
+      const clearedVals = Object.values(puzzleStars).map((v) => Number(v) || 0);
+      if (clearedVals.filter((v) => v > 0).length >= 10) unlockMilestone("puzzle_10");
+      if (clearedVals.reduce((a, b) => a + b, 0) >= 30) unlockMilestone("puzzle_master");
       sound.playHighScore();
       showMilestoneBanner("⭐".repeat(stars), `STAGE ${stage.id} CLEARED`, `${stage.title} • ${ringsSnapped}/${stage.maxMoves} taps`);
       triggerGameOver(true);
@@ -2759,6 +2768,7 @@ window.addEventListener("keydown", (e) => {
 
 function setActiveMode(nextMode, force = false) {
   if (!force && mode === nextMode) return;
+  if (toastEl) toastEl.classList.remove("show");
   challengeSeed = "";
   challengeTarget = 0;
   const buttons = [

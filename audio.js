@@ -233,11 +233,13 @@ class SoundEngine {
       ? 0.14
       : this.musicFever
         ? 0.34
-        : this.musicMode === "zen"
-          ? 0.24
-          : this.musicMode === "weekly"
-            ? 0.3
-            : 0.28;
+        : this.musicMode === "rush"
+          ? 0.33
+          : this.musicMode === "zen"
+            ? 0.24
+            : this.musicMode === "weekly"
+              ? 0.3
+              : 0.28;
     return Math.max(0.0001, base * this.musicVolume);
   }
 
@@ -254,9 +256,11 @@ class SoundEngine {
         ? 780
         : this.musicFever
           ? 3400
-          : this.musicMode === "zen"
-            ? 1450
-            : 2100;
+          : this.musicMode === "rush"
+            ? 2850
+            : this.musicMode === "zen"
+              ? 1450
+              : 2100;
       this.musicFilter.frequency.setTargetAtTime(cutoff, now, 0.25);
     }
     this._syncAmbientStem();

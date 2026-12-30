@@ -2,6 +2,22 @@
 
 All notable changes to **SNAP RING** are documented here. Every `.1` release ships a concrete feature or platform upgrade.
 
+## [4.0.0] — 2026-12-31
+- Flagship QA-verified release (`versionCode 5`, `versionName "4.0.0"`, `snap-ring-v19`).
+- Re-verified mobile `390×844` layout, unit tests, smoke checks, Android sync, fresh **29 MB** APK build, and live CI.
+
+## [3.9.0] — 2026-12-31
+- **Mobile Portrait QA Fixes:** Eliminated all horizontal overflows at `390×844` (two-row `.hud` with scrollable mode strip & pinned icon buttons, wrapping Puzzle footer so `Hint`/`Undo`/`Retry`/`Settings` never clip, stacked scrollable Leaderboard tabs, full-width 7th Theme card, left-aligned Help rows, sleek dark modal scrollbars, and non-overlapping dark-glass toasts that clear immediately on mode switch).
+
+## [3.8.0] — 2026-12-31
+- **Boss Rush Audio Mix:** Brighter adaptive filter cutoff (`2850 Hz`) and boosted target gain during Boss Rush waves (`audio.js`).
+
+## [3.7.0] — 2026-12-31
+- **Visual & Polish Pass:** Refined dialog scrollbars, toast backdrop blur, and clean mobile touch target spacing (`style.css`).
+
+## [3.6.0] — 2026-12-31
+- **Expanded Milestones (10 total):** Added *Boss Slayer* (`boss_wave_3`), *Chain Master* (`streak_10`), *Puzzle Adept* (`puzzle_10`), and *Star Collector* (`puzzle_master`).
+
 ## [3.5.0] — 2026-12-31
 - Full QA pass: unit tests (`30` puzzle stages), smoke checks (`90` DOM IDs), Android sync, fresh 29 MB APK build, and live CI verification.
 
