@@ -74,6 +74,7 @@ class SoundEngine {
     this.musicEnabled = localStorage.getItem("snapring_music") !== "0";
     this.sfxVolume = Math.max(0, Math.min(1, parseFloat(localStorage.getItem("snapring_sfx_vol") ?? "0.92")));
     this.musicVolume = Math.max(0, Math.min(1, parseFloat(localStorage.getItem("snapring_music_vol") ?? "0.85")));
+    this.hapticsEnabled = localStorage.getItem("snapring_haptics") !== "0";
     this.themeKey = "neon";
 
     // Mix buses
@@ -414,7 +415,13 @@ class SoundEngine {
     osc.stop(t + 0.18);
   }
 
+  setHapticsEnabled(on) {
+    this.hapticsEnabled = Boolean(on);
+    localStorage.setItem("snapring_haptics", this.hapticsEnabled ? "1" : "0");
+  }
+
   vibrate(pattern) {
+    if (!this.hapticsEnabled) return;
     const capHaptics = window.Capacitor?.Plugins?.Haptics;
     if (capHaptics) {
       try {

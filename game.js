@@ -603,6 +603,7 @@ function resetGame(newMode = mode) {
 
   if (perkDialog.open) perkDialog.close();
   if (gameoverDialog.open) gameoverDialog.close();
+  clearSavedRun();
 
   board = Array.from({ length: SECTORS }, () => []);
   score = 0;
@@ -1052,6 +1053,7 @@ function finishTurn() {
   spawnIncoming(false);
   state = "playing";
   updateHUD();
+  saveCurrentRun();
 }
 
 function saveBest() {
@@ -1429,6 +1431,7 @@ async function shareScoreCardImage() {
 
 function triggerGameOver(wonDaily = false) {
   state = "gameover";
+  clearSavedRun();
   sound.setMusicState({ paused: true, fever: false, danger: false });
 
   const rank = recordRunToLeaderboard(mode, score, maxCascade, ringsSnapped);
@@ -2171,17 +2174,172 @@ btnPlayAgain.addEventListener("click", () => {
 });
 
 // Reset dialog returnValue per Modern Web Guidance
-for (const dlg of [perkDialog, gameoverDialog, leaderboardDialog]) {
+for (const dlg of [perkDialog, gameoverDialog, leaderboardDialog, settingsDialog]) {
   dlg.addEventListener("close", () => {
     dlg.returnValue = "";
   });
 }
 
+// Haptics / Vibration toggle inside Settings dialog
+const btnHaptics = document.getElementById("btn-haptics");
+function syncHapticsBtn() {
+  if (!btnHaptics) return;
+  btnHaptics.classList.toggle("active", sound.hapticsEnabled);
+  btnHaptics.setAttribute("aria-pressed", String(sound.hapticsEnabled));
+  btnHaptics.textContent = sound.hapticsEnabled ? "ON" : "OFF";
+}
+syncHapticsBtn();
+if (btnHaptics) {
+  btnHaptics.addEventListener("click", () => {
+    sound.setHapticsEnabled(!sound.hapticsEnabled);
+    syncHapticsBtn();
+    sound.playUiClick();
+    showToast(sound.hapticsEnabled ? "📳 Haptics ON" : "📳 Haptics OFF");
+  });
+}
+
+/* === Mid-Run Auto-Save & Resume === */
+const SAVED_RUN_KEY = "snapring_saved_run";
+
+function saveCurrentRun() {
+  if (state !== "playing" || ringsSnapped <= 0 || !incoming) return;
+  try {
+    const payload = {
+      mode,
+      board,
+      incoming,
+      score,
+      ringsSnapped,
+      maxCascade,
+      usedSave,
+      activePerks: [...activePerks],
+      shieldAvailable,
+      speedZoneSector,
+      popStreak,
+      feverTimer,
+      dailyEmojiHistory,
+      dayKey: getTodayKey(),
+      weekKey: getWeekKey()
+    };
+    localStorage.setItem(SAVED_RUN_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function clearSavedRun() {
+  localStorage.removeItem(SAVED_RUN_KEY);
+}
+
+function restoreSavedRun() {
+  try {
+    const raw = localStorage.getItem(SAVED_RUN_KEY);
+    if (!raw) return false;
+    const data = JSON.parse(raw);
+    if (!data || !Array.isArray(data.board) || data.board.length !== SECTORS || !data.incoming) {
+      clearSavedRun();
+      return false;
+    }
+    // Discard stale Daily/Weekly saves from a previous day/week
+    if (data.mode === "daily" && data.dayKey !== getTodayKey()) {
+      clearSavedRun();
+      return false;
+    }
+    if (data.mode === "weekly" && data.weekKey !== getWeekKey()) {
+      clearSavedRun();
+      return false;
+    }
+    mode = data.mode || "endless";
+    rng =
+      mode === "daily"
+        ? mulberry32(hashString("SNAPRING-" + getTodayKey()))
+        : mode === "weekly"
+          ? mulberry32(hashString("SNAPRING-WEEKLY-" + getWeekKey()))
+          : Math.random;
+    board = data.board;
+    incoming = data.incoming;
+    score = Number(data.score) || 0;
+    ringsSnapped = Number(data.ringsSnapped) || 0;
+    maxCascade = Number(data.maxCascade) || 1;
+    usedSave = Boolean(data.usedSave);
+    activePerks = new Set(Array.isArray(data.activePerks) ? data.activePerks : []);
+    shieldAvailable = Boolean(data.shieldAvailable);
+    speedZoneSector = typeof data.speedZoneSector === "number" ? data.speedZoneSector : -1;
+    popStreak = Number(data.popStreak) || 0;
+    feverTimer = Number(data.feverTimer) || 0;
+    dailyEmojiHistory = Array.isArray(data.dailyEmojiHistory) ? data.dailyEmojiHistory : [];
+    state = "playing";
+    pendingStep = null;
+
+    // Sync top mode pill active state
+    const modeButtons = [
+      [modeEndlessBtn, "endless"],
+      [modeDailyBtn, "daily"],
+      [modeWeeklyBtn, "weekly"],
+      [modeZenBtn, "zen"]
+    ];
+    for (const [btn, key] of modeButtons) {
+      const active = key === mode;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    }
+
+    hasTappedOnce = true;
+    tapHint.classList.add("hidden");
+    updateHUD();
+    showToast("↻ Resumed saved run");
+    return true;
+  } catch {
+    clearSavedRun();
+    return false;
+  }
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) saveCurrentRun();
+});
+window.addEventListener("pagehide", saveCurrentRun);
+
+/* === Android Hardware Back Button (@capacitor/app) === */
+let lastBackPress = 0;
+const capApp = window.Capacitor?.Plugins?.App;
+if (capApp && typeof capApp.addListener === "function") {
+  capApp.addListener("backButton", () => {
+    if (settingsDialog.open) {
+      settingsDialog.close("back");
+      return;
+    }
+    if (leaderboardDialog.open) {
+      leaderboardDialog.close("back");
+      return;
+    }
+    if (gameoverDialog.open) {
+      gameoverDialog.close("replay");
+      resetGame(mode);
+      return;
+    }
+    if (perkDialog.open) {
+      showToast("Pick a perk to continue!");
+      return;
+    }
+    const now = Date.now();
+    if (now - lastBackPress < 2000) {
+      saveCurrentRun();
+      capApp.exitApp();
+    } else {
+      lastBackPress = now;
+      showToast("Press back again to exit");
+    }
+  });
+}
+
 window.addEventListener("resize", resizeCanvas);
 
-// Boot immediately into gameplay (3-Second Rule!)
+// Boot immediately into gameplay (resumes mid-run save if present)
 resizeCanvas();
-resetGame("endless");
+if (!restoreSavedRun()) {
+  resetGame("endless");
+}
 requestAnimationFrame(loop);
 
 // Register offline PWA Service Worker
