@@ -427,6 +427,7 @@ let floaters = [];
 let beatPulses = []; // Expanding radial shockwaves on cascade pops
 let flashAlpha = 0;
 let flashColor = "#FFD166";
+let sectorFlash = new Array(SECTORS).fill(0);
 let motes = Array.from({ length: 22 }, (_, i) => ({
   angle: (i / 22) * Math.PI * 2,
   dist: 0.42 + (i % 5) * 0.14,
@@ -873,11 +874,13 @@ function checkMatchesAndCascade() {
             cell.flash = 0.85;
             totalUnlocked += 1;
             const pos = cellCenter(s, l);
+            sectorFlash[s] = Math.max(sectorFlash[s], 0.55);
             spawnParticles(pos.x, pos.y, "#E2E8F0", 10);
           }
         } else if (!toRemove.has(k)) {
           toRemove.add(k);
           totalPopped += 1;
+          sectorFlash[s] = Math.max(sectorFlash[s], 0.72);
           if (cell.bomb) bombCenters.push([s, l]);
           const pos = cellCenter(s, l);
           spawnParticles(pos.x, pos.y, colHex, 8);
@@ -888,12 +891,22 @@ function checkMatchesAndCascade() {
     // Detonate Bomb Arcs: blast adjacent cells in a 3x3 ring neighborhood!
     if (bombCenters.length > 0) {
       sound.playBombBlast();
+      flashColor = "#FF5E6C";
+      flashAlpha = Math.max(flashAlpha, 0.34);
+      beatPulses.push({
+        radius: coreRadius + ringWidth,
+        maxRadius: coreRadius + (MAX_LAYERS + 1.2) * ringWidth,
+        color: "#FF5E6C",
+        alpha: 0.9,
+        width: 5.5
+      });
       const blasted = expandBombBlast(board, bombCenters, SECTORS);
       for (const nk of blasted) {
         if (!toRemove.has(nk)) {
           toRemove.add(nk);
           totalPopped += 1;
           const [ns, nl] = nk.split(",").map(Number);
+          sectorFlash[ns] = 1;
           const pos = cellCenter(ns, nl);
           spawnParticles(pos.x, pos.y, "#FF5E6C", 10);
         }
@@ -1431,15 +1444,34 @@ async function shareScoreCardImage() {
   octx.fillStyle = grad;
   octx.fillRect(0, 0, 600, 760);
 
+  // Iter 4: Subtle rounded golden frame + ambient halo behind mini board
+  octx.strokeStyle = "rgba(255, 209, 102, 0.28)";
+  octx.lineWidth = 3;
+  octx.strokeRect(20, 20, 560, 720);
+
+  const cardHalo = octx.createRadialGradient(300, 325, 20, 300, 325, 205);
+  cardHalo.addColorStop(0, "rgba(255, 209, 102, 0.14)");
+  cardHalo.addColorStop(1, "rgba(0, 0, 0, 0)");
+  octx.fillStyle = cardHalo;
+  octx.fillRect(90, 115, 420, 420);
+
   // Header
   octx.textAlign = "center";
   octx.fillStyle = goldCol;
   octx.font = "800 18px system-ui, sans-serif";
-  octx.fillText(mode === "daily" ? `DAILY RING #${getTodayKey()}` : "ENDLESS RUN", 300, 56);
+  const cardLabel =
+    mode === "daily"
+      ? `DAILY RING #${getTodayKey()}`
+      : mode === "weekly"
+        ? `WEEKLY ${getWeekKey()}`
+        : mode === "blitz"
+          ? "BLITZ 60s RUN"
+          : "ENDLESS RUN";
+  octx.fillText(cardLabel, 300, 58);
 
   octx.fillStyle = textCol;
   octx.font = "900 42px system-ui, sans-serif";
-  octx.fillText("SNAP RING", 300, 102);
+  octx.fillText("SNAP RING", 300, 104);
 
   // Snapshot of the actual concentric ring board
   const snapCx = 300;
@@ -1774,6 +1806,31 @@ function render(now, dt) {
     ctx.stroke();
   }
 
+  // Iter 2: Subtle recessed inner-rim ring around Danger Line boundary
+  ctx.save();
+  ctx.strokeStyle = "rgba(0, 0, 0, 0.28)";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(cx, cy, dangerR + 3, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  // Iter 7: Sector highlight flashes when segments pop or unlock
+  for (let s = 0; s < SECTORS; s++) {
+    if (sectorFlash[s] > 0.01) {
+      sectorFlash[s] = Math.max(0, sectorFlash[s] - dt * 2.8);
+      const sa = s * SECTOR_ANGLE - Math.PI / 2;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, dangerR, sa, sa + SECTOR_ANGLE);
+      ctx.closePath();
+      ctx.fillStyle = `rgba(255, 255, 255, ${sectorFlash[s] * 0.14})`;
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   // Expanding Combo Beat Pulse rings
   for (let i = beatPulses.length - 1; i >= 0; i--) {
     const bp = beatPulses[i];
@@ -1996,16 +2053,30 @@ function render(now, dt) {
       ctx.restore();
     }
 
-    // Glowing Speed Zone pointer marker on sector 0 when Speed Zone is active
+    // Iter 5: Glowing Speed Zone pointer marker with trailing sparkle dot
     if (speedZoneSector !== -1) {
       const pAngle = incoming.angle + SECTOR_ANGLE / 2 - Math.PI / 2;
+      const trailA = pAngle - (incoming.omega >= 0 ? 0.14 : -0.14);
       const pRadius = coreRadius + (incoming.radiusLayer + 0.5) * ringWidth;
       ctx.save();
+      ctx.fillStyle = pointerInZone ? "#FFD166" : "rgba(255,255,255,0.5)";
+      ctx.globalAlpha = 0.55;
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(trailA) * pRadius, cy + Math.sin(trailA) * pRadius, pointerInZone ? 3.2 : 2.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalAlpha = 1;
       ctx.fillStyle = pointerInZone ? "#FFD166" : "#FFFFFF";
       ctx.shadowColor = pointerInZone ? "#FFD166" : "#FFFFFF";
-      ctx.shadowBlur = pointerInZone ? 14 : 8;
+      ctx.shadowBlur = pointerInZone ? 16 : 8;
       ctx.beginPath();
-      ctx.arc(cx + Math.cos(pAngle) * pRadius, cy + Math.sin(pAngle) * pRadius, pointerInZone ? 6 : 4.5, 0, Math.PI * 2);
+      ctx.arc(cx + Math.cos(pAngle) * pRadius, cy + Math.sin(pAngle) * pRadius, pointerInZone ? 6.2 : 4.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#FFFFFF";
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(pAngle) * pRadius, cy + Math.sin(pAngle) * pRadius, pointerInZone ? 2.4 : 1.6, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -2260,6 +2331,21 @@ function render(now, dt) {
     vig.addColorStop(1, flashColor);
     ctx.globalAlpha = flashAlpha;
     ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  }
+
+  // Iter 11 & 13: Peripheral warning vignette on Danger Line or final 5s of Blitz
+  const dangerWarn = mode !== "zen" && mode !== "blitz" && topLayer >= MAX_LAYERS - 1 && state === "playing";
+  const blitzWarn = mode === "blitz" && blitzTimer <= 5 && blitzTimer > 0 && state === "playing";
+  if (dangerWarn || blitzWarn) {
+    const warnAlpha = (0.08 + 0.09 * Math.sin(now * (blitzWarn ? 0.022 : 0.014)));
+    ctx.save();
+    const wVig = ctx.createRadialGradient(cx, cy, coreRadius * 2.5, cx, cy, Math.max(w, h) * 0.66);
+    wVig.addColorStop(0, "rgba(0,0,0,0)");
+    wVig.addColorStop(1, theme.danger);
+    ctx.globalAlpha = Math.max(0, warnAlpha);
+    ctx.fillStyle = wVig;
     ctx.fillRect(0, 0, w, h);
     ctx.restore();
   }
