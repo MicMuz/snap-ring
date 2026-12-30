@@ -2,6 +2,14 @@
 
 All notable changes to **SNAP RING** are documented here. Every `.1` release ships a concrete feature or platform upgrade.
 
+## [5.3.3] — 2026-12-31
+- **Mode Scoring, Game Over Copy & Share Card Fixes:**
+  - Fixed `saveBest()` to persist `bestBlitz` (`snapring_best_blitz`) and `bestRush` (`snapring_best_rush`) separately and prevent Blitz/Rush/Zen/Puzzle runs from overwriting `bestEndless`.
+  - Fixed Weekly Challenge victory dialog to show `"WEEKLY CHALLENGE CLEARED!"`, `"You Beat This Week's Ring!"`, and `50/50` rings.
+  - Hidden the `"⚡ Save Run"` button on Blitz 60s timeout.
+  - Added accurate Blitz, Boss Rush, and Puzzle labels to `buildShareText()` and `shareScoreCardImage()`, and generated `shareText` before advancing `puzzleStageIdx`.
+  - Synced `package.json`, `build.gradle` (`versionCode 12`), `sw.js` (`snap-ring-v26`), and `exportSave()` to **`5.3.3`**.
+
 ## [5.3.2] — 2026-12-31
 - **State Persistence & Streak Reset Fixes:**
   - Reset `currentRunStreak = 0` inside `resetGame()` so scoring streaks never leak across retries.

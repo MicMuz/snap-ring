@@ -1499,7 +1499,17 @@ function saveBest() {
       bestWeekly = score;
       localStorage.setItem("snapring_best_weekly_" + getWeekKey(), String(bestWeekly));
     }
-  } else if (score > bestEndless) {
+  } else if (mode === "blitz") {
+    if (score > bestBlitz) {
+      bestBlitz = score;
+      localStorage.setItem("snapring_best_blitz", String(bestBlitz));
+    }
+  } else if (mode === "rush") {
+    if (score > bestRush) {
+      bestRush = score;
+      localStorage.setItem("snapring_best_rush", String(bestRush));
+    }
+  } else if (mode === "endless" && score > bestEndless) {
     bestEndless = score;
     localStorage.setItem("snapring_best_endless", String(bestEndless));
   }
@@ -1550,12 +1560,19 @@ function buildShareText(wonDaily) {
     dailyEmojiHistory.length > 0
       ? dailyEmojiHistory.slice(0, 8).join("")
       : "🔴🟢🟡";
+  const stage = PUZZLE_STAGES[Math.max(0, Math.min(PUZZLE_STAGES.length - 1, puzzleStageIdx))] || PUZZLE_STAGES[0];
   const header =
     mode === "daily"
       ? `SNAP RING #${getTodayKey()}`
       : mode === "weekly"
         ? `SNAP RING Weekly ${getWeekKey()}`
-        : `SNAP RING — Endless`;
+        : mode === "blitz"
+          ? "SNAP RING — Blitz 60s"
+          : mode === "rush"
+            ? "SNAP RING — Boss Rush"
+            : mode === "puzzle"
+              ? `SNAP RING — Puzzle #${stage.id}: ${stage.title}`
+              : "SNAP RING — Endless";
   const status =
     mode === "daily"
       ? wonDaily
@@ -1565,7 +1582,13 @@ function buildShareText(wonDaily) {
         ? wonDaily
           ? `Cleared ${WEEKLY_TOTAL_RINGS}/${WEEKLY_TOTAL_RINGS} 🏆`
           : `Reached ${ringsSnapped}/${WEEKLY_TOTAL_RINGS}`
-        : `Rings: ${ringsSnapped}`;
+        : mode === "rush"
+          ? `Wave ${Math.floor(ringsSnapped / 3) + 1} • Rings: ${ringsSnapped}`
+          : mode === "puzzle"
+            ? wonDaily
+              ? `Cleared in ${ringsSnapped}/${stage.maxMoves} taps ⭐`
+              : `Out of taps (${ringsSnapped}/${stage.maxMoves})`
+            : `Rings: ${ringsSnapped}`;
   return `${header}\n${emojis}\nScore: ${score.toLocaleString()} | Max: ${maxCascade}×\n${status}`;
 }
 
@@ -1898,7 +1921,11 @@ async function shareScoreCardImage() {
         ? `WEEKLY ${getWeekKey()}`
         : mode === "blitz"
           ? "BLITZ 60s RUN"
-          : "ENDLESS RUN";
+          : mode === "rush"
+            ? "BOSS RUSH"
+            : mode === "puzzle"
+              ? `PUZZLE STAGE #${(PUZZLE_STAGES[puzzleStageIdx] || PUZZLE_STAGES[0]).id}`
+              : "ENDLESS RUN";
   octx.fillText(cardLabel, 300, 58);
 
   octx.fillStyle = textCol;
@@ -2020,21 +2047,32 @@ function triggerGameOver(wonDaily = false) {
   const rankNote = rank ? ` • RANK #${rank}` : "";
 
   gameoverEyebrow.textContent = wonDaily
-    ? `DAILY RING CLEARED!${rankNote}`
+    ? mode === "weekly"
+      ? `WEEKLY CHALLENGE CLEARED!${rankNote}`
+      : `DAILY RING CLEARED!${rankNote}`
     : `DANGER LINE REACHED${rankNote}`;
-  gameoverTitle.textContent = wonDaily ? "You Beat Today's Ring!" : "So Close!";
+  gameoverTitle.textContent = wonDaily
+    ? mode === "weekly"
+      ? "You Beat This Week's Ring!"
+      : "You Beat Today's Ring!"
+    : "So Close!";
 
   finalScoreEl.textContent = score.toLocaleString();
   finalComboEl.textContent = `${maxCascade}×`;
   finalRingsEl.textContent =
     mode === "daily"
       ? `${ringsSnapped}/${DAILY_TOTAL_RINGS}`
-      : mode === "puzzle"
-        ? `${ringsSnapped}/${(PUZZLE_STAGES[puzzleStageIdx] || PUZZLE_STAGES[0]).maxMoves}`
-        : String(ringsSnapped);
+      : mode === "weekly"
+        ? `${ringsSnapped}/${WEEKLY_TOTAL_RINGS}`
+        : mode === "puzzle"
+          ? `${ringsSnapped}/${(PUZZLE_STAGES[puzzleStageIdx] || PUZZLE_STAGES[0]).maxMoves}`
+          : String(ringsSnapped);
 
-  // Show 1-time Save Run (Rewarded Video Hook) on failure
-  btnSaveRun.hidden = wonDaily || usedSave || mode === "puzzle";
+  // Show 1-time Save Run (Rewarded Video Hook) on board-overflow failures only
+  btnSaveRun.hidden = wonDaily || usedSave || mode === "puzzle" || mode === "blitz";
+
+  // Build share text before advancing puzzleStageIdx on puzzle victory
+  const shareText = buildShareText(wonDaily);
 
   if (mode === "blitz") {
     gameoverEyebrow.textContent = `BLITZ 60s COMPLETE!${rankNote}`;
@@ -2052,7 +2090,6 @@ function triggerGameOver(wonDaily = false) {
   }
 
   // Show spoiler-free share card + PNG image card + Challenge link + Replay clip buttons
-  const shareText = buildShareText(wonDaily);
   sharePreviewEl.textContent = shareText;
   sharePreviewEl.hidden = false;
   btnShareResult.hidden = false;
@@ -3315,7 +3352,7 @@ const importSaveInput = document.getElementById("import-save-input");
 
 if (btnExportSave) {
   btnExportSave.addEventListener("click", () => {
-    const dump = { app: "snap-ring", version: "5.3.2", exportedAt: new Date().toISOString(), data: {} };
+    const dump = { app: "snap-ring", version: "5.3.3", exportedAt: new Date().toISOString(), data: {} };
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (k && k.startsWith("snapring_")) dump.data[k] = localStorage.getItem(k);
