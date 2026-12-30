@@ -167,6 +167,7 @@ const modeDailyBtn = document.getElementById("mode-daily");
 const modeZenBtn = document.getElementById("mode-zen");
 const btnTheme = document.getElementById("btn-theme");
 const btnSound = document.getElementById("btn-sound");
+const btnMusic = document.getElementById("btn-music");
 const btnShapes = document.getElementById("btn-shapes");
 const btnRestart = document.getElementById("btn-restart");
 const btnLeaderboard = document.getElementById("btn-leaderboard");
@@ -293,6 +294,7 @@ function unlockMilestone(id) {
   localStorage.setItem("snapring_milestones", JSON.stringify([...unlockedMilestones]));
   const m = MILESTONES.find((x) => x.id === id);
   if (m) {
+    sound.playMilestoneUnlock();
     showToast(`🎖️ ${m.title} unlocked!`);
   }
 }
@@ -308,6 +310,14 @@ const SHAPE_GLYPHS = ["●", "▲", "■", "◆", "★"];
 let showShapes = localStorage.getItem("snapring_shapes") === "1";
 btnShapes.classList.toggle("active", showShapes);
 btnShapes.setAttribute("aria-pressed", String(showShapes));
+
+// Sync persisted audio preferences with HUD buttons
+btnSound.textContent = sound.enabled ? "🔊" : "🔇";
+btnSound.setAttribute("aria-pressed", String(sound.enabled));
+btnMusic.classList.toggle("active", sound.musicEnabled);
+btnMusic.setAttribute("aria-pressed", String(sound.musicEnabled));
+btnMusic.textContent = sound.musicEnabled ? "♪ Music" : "♪ Off";
+sound.setTheme(THEME_ORDER[themeIdx]);
 
 // Visual Juice
 let particles = [];
@@ -478,6 +488,19 @@ function updateHUD() {
     pip.classList.toggle("lit", isFever || idx < popStreak);
   });
   feverLabelEl.textContent = isFever ? `🔥 2× ${Math.ceil(feverTimer)}s` : "FEVER";
+
+  // Keep adaptive music locked to game mode, fever, danger, and dialogs
+  let highest = 0;
+  for (let s = 0; s < SECTORS; s++) {
+    if (board[s].length > highest) highest = board[s].length;
+  }
+  const inDanger = mode !== "zen" && highest >= MAX_LAYERS - 1;
+  sound.setMusicState({
+    mode,
+    fever: isFever,
+    danger: inDanger,
+    paused: state === "perk" || state === "gameover"
+  });
 }
 
 /* === Initialization === */
@@ -908,7 +931,7 @@ function populatePerkChoices() {
     btn.addEventListener("click", () => {
       activePerks.add(perk.id);
       if (perk.id === "shield") shieldAvailable = true;
-      sound.playPop(3, 4);
+      sound.playPerkSelect();
       perkDialog.close("picked");
       spawnIncoming(false);
       state = "playing";
@@ -921,6 +944,7 @@ function populatePerkChoices() {
 
 function openPerkPicker() {
   state = "perk";
+  sound.setMusicState({ paused: true });
   populatePerkChoices();
   perkDialog.showModal();
 }
@@ -1168,9 +1192,14 @@ async function shareScoreCardImage() {
 
 function triggerGameOver(wonDaily = false) {
   state = "gameover";
-  if (!wonDaily) sound.playGameOver();
+  sound.setMusicState({ paused: true, fever: false, danger: false });
 
   const rank = recordRunToLeaderboard(mode, score, maxCascade, ringsSnapped);
+  if (wonDaily || rank === 1) {
+    sound.playHighScore();
+  } else {
+    sound.playGameOver();
+  }
   const rankNote = rank ? ` • RANK #${rank}` : "";
 
   gameoverEyebrow.textContent = wonDaily
@@ -1540,6 +1569,7 @@ function render(now, dt) {
 
 /* === Main Loop === */
 let lastTime = performance.now();
+let lastDangerPulseTime = 0;
 
 function loop(now) {
   const rawDt = Math.min((now - lastTime) / 1000, 0.05);
@@ -1549,8 +1579,21 @@ function loop(now) {
     if (feverTimer > 0 && state === "playing") {
       const prevSec = Math.ceil(feverTimer);
       feverTimer = Math.max(0, feverTimer - rawDt);
-      if (Math.ceil(feverTimer) !== prevSec || feverTimer === 0) {
+      const nextSec = Math.ceil(feverTimer);
+      if (nextSec !== prevSec || feverTimer === 0) {
+        if (nextSec > 0 && nextSec <= 3) sound.playFeverTick(nextSec);
         updateHUD();
+      }
+    }
+
+    if (state === "playing" && mode !== "zen") {
+      let highest = 0;
+      for (let s = 0; s < SECTORS; s++) {
+        if (board[s].length > highest) highest = board[s].length;
+      }
+      if (highest >= MAX_LAYERS - 1 && now - lastDangerPulseTime > 1250) {
+        lastDangerPulseTime = now;
+        sound.playDangerPulse();
       }
     }
 
@@ -1596,6 +1639,7 @@ function setActiveMode(nextMode) {
     btn.setAttribute("aria-pressed", String(active));
   }
   resetGame(nextMode);
+  sound.playUiClick();
   if (nextMode === "daily") showToast(`📅 Daily Ring #${getTodayKey()}`);
   if (nextMode === "zen") showToast("🌿 Zen Mode — No Danger Line");
 }
@@ -1609,6 +1653,7 @@ btnShapes.addEventListener("click", () => {
   localStorage.setItem("snapring_shapes", showShapes ? "1" : "0");
   btnShapes.classList.toggle("active", showShapes);
   btnShapes.setAttribute("aria-pressed", String(showShapes));
+  sound.playUiClick();
   showToast(showShapes ? "◆ Colorblind shapes ON" : "◆ Colorblind shapes OFF");
 });
 
@@ -1619,18 +1664,33 @@ btnTheme.addEventListener("click", () => {
   const nextKey = unlocked[nextPos];
   themeIdx = THEME_ORDER.indexOf(nextKey);
   document.body.dataset.theme = nextKey;
+  sound.setTheme(nextKey);
+  sound.playUiClick();
   const lockedCount = THEME_ORDER.length - unlocked.length;
   const hint = lockedCount > 0 ? ` (${lockedCount} more in 🏆 Goals)` : "";
   showToast(`🎨 ${THEMES[nextKey].name}${hint}`);
 });
 
 btnSound.addEventListener("click", () => {
-  sound.enabled = !sound.enabled;
+  sound.setSfxEnabled(!sound.enabled);
   btnSound.textContent = sound.enabled ? "🔊" : "🔇";
   btnSound.setAttribute("aria-pressed", String(sound.enabled));
+  if (sound.enabled) sound.playUiClick();
 });
 
-btnRestart.addEventListener("click", () => resetGame(mode));
+btnMusic.addEventListener("click", () => {
+  sound.setMusicEnabled(!sound.musicEnabled);
+  btnMusic.classList.toggle("active", sound.musicEnabled);
+  btnMusic.setAttribute("aria-pressed", String(sound.musicEnabled));
+  btnMusic.textContent = sound.musicEnabled ? "♪ Music" : "♪ Off";
+  sound.playUiClick();
+  showToast(sound.musicEnabled ? "♪ Music ON" : "♪ Music OFF");
+});
+
+btnRestart.addEventListener("click", () => {
+  sound.playUiClick();
+  resetGame(mode);
+});
 
 btnLeaderboard.addEventListener("click", () => {
   renderLeaderboard(mode);
