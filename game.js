@@ -953,6 +953,7 @@ function resetGame(newMode = mode) {
   speedZoneSector = -1;
   zoneBoostActive = false;
   popStreak = 0;
+  currentRunStreak = 0;
   feverTimer = 0;
   blitzTimer = BLITZ_SECONDS;
   challengeBeaten = false;
@@ -1850,7 +1851,9 @@ function renderLeaderboard(targetMode = lbViewMode) {
       ? `Daily Ring #${getTodayKey()} • Saved locally`
       : targetMode === "weekly"
         ? `Weekly Challenge ${getWeekKey()} • 50 rings, 2× locks`
-        : "Weekly Rivals & Personal Bests • Offline-ready";
+        : targetMode === "rush"
+          ? "Boss Rush • Back-to-back Bomb & Boss Waves"
+          : "Weekly Rivals & Personal Bests • Offline-ready";
 }
 
 /* === 1-Tap Shareable PNG Score Card === */
@@ -3312,7 +3315,7 @@ const importSaveInput = document.getElementById("import-save-input");
 
 if (btnExportSave) {
   btnExportSave.addEventListener("click", () => {
-    const dump = { app: "snap-ring", version: "5.3.1", exportedAt: new Date().toISOString(), data: {} };
+    const dump = { app: "snap-ring", version: "5.3.2", exportedAt: new Date().toISOString(), data: {} };
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (k && k.startsWith("snapring_")) dump.data[k] = localStorage.getItem(k);
@@ -3516,7 +3519,10 @@ function saveCurrentRun() {
       shieldAvailable,
       speedZoneSector,
       popStreak,
+      currentRunStreak,
       feverTimer,
+      blitzTimer,
+      puzzleStageIdx,
       dailyEmojiHistory,
       dayKey: getTodayKey(),
       weekKey: getWeekKey()
@@ -3566,7 +3572,15 @@ function restoreSavedRun() {
     shieldAvailable = Boolean(data.shieldAvailable);
     speedZoneSector = typeof data.speedZoneSector === "number" ? data.speedZoneSector : -1;
     popStreak = Number(data.popStreak) || 0;
+    currentRunStreak = Number(data.currentRunStreak) || 0;
     feverTimer = Number(data.feverTimer) || 0;
+    blitzTimer =
+      typeof data.blitzTimer === "number" && data.blitzTimer > 0
+        ? Math.min(BLITZ_SECONDS, data.blitzTimer)
+        : BLITZ_SECONDS;
+    if (typeof data.puzzleStageIdx === "number" && Number.isInteger(data.puzzleStageIdx)) {
+      puzzleStageIdx = Math.max(0, Math.min(PUZZLE_STAGES.length - 1, data.puzzleStageIdx));
+    }
     dailyEmojiHistory = Array.isArray(data.dailyEmojiHistory) ? data.dailyEmojiHistory : [];
     state = "playing";
     pendingStep = null;

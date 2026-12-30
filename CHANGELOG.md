@@ -2,6 +2,13 @@
 
 All notable changes to **SNAP RING** are documented here. Every `.1` release ships a concrete feature or platform upgrade.
 
+## [5.3.2] — 2026-12-31
+- **State Persistence & Streak Reset Fixes:**
+  - Reset `currentRunStreak = 0` inside `resetGame()` so scoring streaks never leak across retries.
+  - Persisted and restored `blitzTimer`, `puzzleStageIdx` (clamped to valid range), and `currentRunStreak` inside `saveCurrentRun()` / `restoreSavedRun()`.
+  - Added dedicated `"Boss Rush • Back-to-back Bomb & Boss Waves"` footer text in `renderLeaderboard()`.
+  - Synced `exportSave()`, `package.json`, `build.gradle` (`versionCode 11`), and `sw.js` (`snap-ring-v25`) to **`5.3.2`**.
+
 ## [5.3.1] — 2026-12-31
 - **5-Pass Code Review Fixes & Hardening:**
   - **Animation Timing:** Increased score `.bump` removal timeout from `170ms` → `250ms` so the `240ms` `scoreElastic` spring completes cleanly.
