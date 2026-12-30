@@ -115,9 +115,14 @@
         <button type="button" class="save-btn" id="btn-save-run">
           ⚡ Save Run — Clear Outer 2 Rings
         </button>
-        <button type="button" class="secondary-btn" id="btn-share-result" hidden>
-          📋 Copy Share Card
-        </button>
+        <div class="share-btn-row">
+          <button type="button" class="secondary-btn" id="btn-share-result" hidden>
+            📋 Copy Text
+          </button>
+          <button type="button" class="secondary-btn" id="btn-share-image" hidden>
+            🖼️ Share Card
+          </button>
+        </div>
         <button type="button" class="primary-btn" id="btn-play-again" autofocus>
           Play Again
         </button>
@@ -140,11 +145,17 @@
         <div class="mode-pills" role="group" aria-label="Leaderboard mode">
           <button type="button" class="pill active" id="lb-tab-endless" aria-pressed="true">Endless</button>
           <button type="button" class="pill" id="lb-tab-daily" aria-pressed="false">Daily</button>
+          <button type="button" class="pill" id="lb-tab-milestones" aria-pressed="false">Goals</button>
         </div>
-        <label class="name-input-wrap">
+        <label class="name-input-wrap" id="name-input-wrap">
           <span class="sr-only">Player name</span>
           <input type="text" id="player-name-input" maxlength="12" placeholder="Your tag" value="YOU">
         </label>
+      </div>
+
+      <div class="streak-banner" id="streak-banner" hidden>
+        <span id="streak-banner-text">🔥 0 Day Daily Streak</span>
+        <span class="streak-freeze" id="streak-freeze-badge">❄️ Freeze Ready</span>
       </div>
 
       <ol class="lb-list" id="lb-list"></ol>

@@ -37,10 +37,39 @@ const THEMES = {
     coreStroke: "#2563EB",
     gridLine: "rgba(15, 23, 42, 0.08)",
     danger: "#E11D48"
+  },
+  cyber: {
+    name: "Cyber Glass",
+    colors: ["#FF2A85", "#00F5D4", "#FFE66D", "#3A86FF", "#B5179E"],
+    emojis: ["🩷", "🩵", "💛", "💙", "💜"],
+    core: "#140E2E",
+    coreStroke: "#00F5D4",
+    gridLine: "rgba(0, 245, 212, 0.09)",
+    danger: "#FF2A85",
+    unlockBy: "fever_ignite"
+  },
+  sakura: {
+    name: "Sakura Ink",
+    colors: ["#FF8FAB", "#74C69D", "#FFD166", "#8ECAE6", "#CDB4DB"],
+    emojis: ["🌸", "🌿", "🌕", "💧", "🪻"],
+    core: "#2C1824",
+    coreStroke: "#FF8FAB",
+    gridLine: "rgba(255, 194, 212, 0.09)",
+    danger: "#FF4D6D",
+    unlockBy: "mega_score"
   }
 };
 
-const THEME_ORDER = ["neon", "wood", "paper"];
+const THEME_ORDER = ["neon", "wood", "paper", "cyber", "sakura"];
+
+const MILESTONES = [
+  { id: "first_cascade", icon: "✨", title: "Chain Spark", desc: "Trigger a 2×+ cascade in one snap" },
+  { id: "zone_sniper", icon: "⚡", title: "Speed Sniper", desc: "Snap inside a Golden 2× Speed Zone" },
+  { id: "core_clear", icon: "💎", title: "Core Architect", desc: "Clear the entire board to the core" },
+  { id: "fever_ignite", icon: "🔥", title: "Fever Rider", desc: "Ignite Fever Mode • Unlocks Cyber Glass" },
+  { id: "mega_score", icon: "👑", title: "Ring Master", desc: "Score 2,500+ in one run • Unlocks Sakura Ink" },
+  { id: "daily_win", icon: "📅", title: "Daily Champion", desc: "Complete all 25 rings in Daily Mode" }
+];
 
 const PERK_POOL = [
   {
@@ -143,6 +172,11 @@ const leaderboardDialog = document.getElementById("leaderboard-dialog");
 const btnCloseLb = document.getElementById("btn-close-lb");
 const lbTabEndless = document.getElementById("lb-tab-endless");
 const lbTabDaily = document.getElementById("lb-tab-daily");
+const lbTabMilestones = document.getElementById("lb-tab-milestones");
+const nameInputWrap = document.getElementById("name-input-wrap");
+const streakBannerEl = document.getElementById("streak-banner");
+const streakBannerText = document.getElementById("streak-banner-text");
+const streakFreezeBadge = document.getElementById("streak-freeze-badge");
 const playerNameInput = document.getElementById("player-name-input");
 const lbListEl = document.getElementById("lb-list");
 const lbFooterNote = document.getElementById("lb-footer-note");
@@ -160,6 +194,7 @@ const finalRingsEl = document.getElementById("final-rings");
 const sharePreviewEl = document.getElementById("share-preview");
 const btnSaveRun = document.getElementById("btn-save-run");
 const btnShareResult = document.getElementById("btn-share-result");
+const btnShareImage = document.getElementById("btn-share-image");
 const btnPlayAgain = document.getElementById("btn-play-again");
 const toastEl = document.getElementById("toast");
 
@@ -195,6 +230,76 @@ let scoredThisTurn = false;
 let lbViewMode = "endless";
 let playerName = (localStorage.getItem("snapring_player_name") || "YOU").slice(0, 12);
 playerNameInput.value = playerName;
+
+// Persistent Milestones & Daily Streak
+let unlockedMilestones = new Set(
+  JSON.parse(localStorage.getItem("snapring_milestones") || "[]")
+);
+
+function loadDailyStreak() {
+  try {
+    return (
+      JSON.parse(localStorage.getItem("snapring_daily_streak") || "null") || {
+        count: 0,
+        lastDate: "",
+        freezeAvailable: true
+      }
+    );
+  } catch {
+    return { count: 0, lastDate: "", freezeAvailable: true };
+  }
+}
+
+let dailyStreak = loadDailyStreak();
+
+function saveDailyStreak() {
+  localStorage.setItem("snapring_daily_streak", JSON.stringify(dailyStreak));
+}
+
+function dayDiff(dateA, dateB) {
+  const a = new Date(dateA + "T00:00:00Z");
+  const b = new Date(dateB + "T00:00:00Z");
+  return Math.round((b - a) / 86400000);
+}
+
+function recordDailyWinStreak() {
+  const today = getTodayKey();
+  if (dailyStreak.lastDate === today) return;
+  if (!dailyStreak.lastDate) {
+    dailyStreak.count = 1;
+  } else {
+    const diff = dayDiff(dailyStreak.lastDate, today);
+    if (diff === 1) {
+      dailyStreak.count += 1;
+    } else if (diff === 2 && dailyStreak.freezeAvailable) {
+      dailyStreak.count += 1;
+      dailyStreak.freezeAvailable = false;
+      showToast("❄️ Streak Freeze saved your Daily Streak!");
+    } else {
+      dailyStreak.count = 1;
+      dailyStreak.freezeAvailable = true;
+    }
+  }
+  dailyStreak.lastDate = today;
+  saveDailyStreak();
+}
+
+function unlockMilestone(id) {
+  if (unlockedMilestones.has(id)) return;
+  unlockedMilestones.add(id);
+  localStorage.setItem("snapring_milestones", JSON.stringify([...unlockedMilestones]));
+  const m = MILESTONES.find((x) => x.id === id);
+  if (m) {
+    showToast(`🎖️ ${m.title} unlocked!`);
+  }
+}
+
+function getUnlockedThemeKeys() {
+  return THEME_ORDER.filter((k) => {
+    const req = THEMES[k].unlockBy;
+    return !req || unlockedMilestones.has(req);
+  });
+}
 
 // Visual Juice
 let particles = [];
@@ -333,12 +438,13 @@ function updateHUD() {
 
   if (mode === "daily") {
     ringStatusEl.textContent = `DAILY ${Math.min(ringsSnapped + 1, DAILY_TOTAL_RINGS)}/${DAILY_TOTAL_RINGS}`;
-    nextPerkEl.textContent = getTodayKey().slice(5);
+    nextPerkEl.textContent = dailyStreak.count > 0 ? `🔥 ${dailyStreak.count}D` : getTodayKey().slice(5);
   } else {
     ringStatusEl.textContent = `RING ${ringsSnapped + 1}`;
     const toPerk = 10 - (ringsSnapped % 10);
     nextPerkEl.textContent = `PERK IN ${toPerk}`;
   }
+  modeDailyBtn.textContent = dailyStreak.count > 0 ? `Daily 🔥${dailyStreak.count}` : "Daily";
 
   activePerksEl.innerHTML = "";
   for (const id of activePerks) {
@@ -420,6 +526,7 @@ function handleSnap() {
     speedZoneSector !== -1 && getPointerSector(incoming.angle) === speedZoneSector;
   if (zoneBoostActive) {
     sound.playZoneBoost();
+    unlockMilestone("zone_sniper");
     spawnFloater(cx, cy - coreRadius - 56, "⚡ SPEED ZONE 2×!", "#FFD166", 20);
     corePulse = 0.8;
   }
@@ -611,6 +718,8 @@ function checkMatchesAndCascade() {
     const gained = Math.round((totalPopped * 25 + totalUnlocked * 40) * currentCascade * perkMult * zoneMult * feverMult);
     score += gained;
     saveBest();
+    if (currentCascade >= 2) unlockMilestone("first_cascade");
+    if (score >= 2500) unlockMilestone("mega_score");
 
     // Extra rainbow burst during Fever Mode
     if (feverTimer > 0) {
@@ -642,6 +751,7 @@ function checkMatchesAndCascade() {
     if (maxOccupiedLayer() === 0) {
       score += 500;
       saveBest();
+      unlockMilestone("core_clear");
       sound.playCoreClear();
       spawnFloater(cx, cy + 28, "✨ CORE CLEAR! +500", "#2EE59D", 22);
       for (let i = 0; i < 36; i++) {
@@ -705,6 +815,7 @@ function finishTurn() {
       if (popStreak >= 3) {
         popStreak = 0;
         feverTimer = FEVER_DURATION;
+        unlockMilestone("fever_ignite");
         sound.playFeverIgnite();
         spawnFloater(cx, cy - coreRadius - 32, "🔥 FEVER MODE! 2×", "#FFD166", 23);
         const theme = currentTheme();
@@ -719,6 +830,8 @@ function finishTurn() {
 
   // Daily mode victory check
   if (mode === "daily" && ringsSnapped >= DAILY_TOTAL_RINGS) {
+    recordDailyWinStreak();
+    unlockMilestone("daily_win");
     sound.playCoreClear();
     triggerGameOver(true);
     return;
@@ -870,10 +983,37 @@ function renderLeaderboard(targetMode = lbViewMode) {
   lbTabEndless.setAttribute("aria-pressed", String(targetMode === "endless"));
   lbTabDaily.classList.toggle("active", targetMode === "daily");
   lbTabDaily.setAttribute("aria-pressed", String(targetMode === "daily"));
+  lbTabMilestones.classList.toggle("active", targetMode === "milestones");
+  lbTabMilestones.setAttribute("aria-pressed", String(targetMode === "milestones"));
 
-  const rows = getCombinedLeaderboard(targetMode);
+  const isGoals = targetMode === "milestones";
+  nameInputWrap.hidden = isGoals;
+  streakBannerEl.hidden = targetMode === "endless";
+  streakBannerText.textContent = `🔥 ${dailyStreak.count} Day Daily Streak`;
+  streakFreezeBadge.textContent = dailyStreak.freezeAvailable ? "❄️ Freeze Ready" : "❄️ Freeze Used";
+
   lbListEl.innerHTML = "";
 
+  if (isGoals) {
+    MILESTONES.forEach((m) => {
+      const done = unlockedMilestones.has(m.id);
+      const li = document.createElement("li");
+      li.className = `milestone-row${done ? " done" : ""}`;
+      li.innerHTML = `
+        <span class="milestone-icon">${m.icon}</span>
+        <span class="milestone-body">
+          <strong>${m.title}</strong>
+          <span>${m.desc}</span>
+        </span>
+        <span class="milestone-status">${done ? "DONE ✓" : "LOCKED"}</span>
+      `;
+      lbListEl.appendChild(li);
+    });
+    lbFooterNote.textContent = `${unlockedMilestones.size}/${MILESTONES.length} milestones • Unlock bonus themes!`;
+    return;
+  }
+
+  const rows = getCombinedLeaderboard(targetMode);
   rows.forEach((row, idx) => {
     const li = document.createElement("li");
     const rank = idx + 1;
@@ -892,6 +1032,111 @@ function renderLeaderboard(targetMode = lbViewMode) {
     targetMode === "daily"
       ? `Daily Ring #${getTodayKey()} • Saved locally`
       : "Weekly Rivals & Personal Bests • Offline-ready";
+}
+
+/* === 1-Tap Shareable PNG Score Card === */
+async function shareScoreCardImage() {
+  const off = document.createElement("canvas");
+  off.width = 600;
+  off.height = 760;
+  const octx = off.getContext("2d");
+  const theme = currentTheme();
+  const styles = getComputedStyle(document.body);
+  const bg = styles.getPropertyValue("--bg").trim() || "#0B0F1A";
+  const bgRad = styles.getPropertyValue("--bg-radial").trim() || "#151E34";
+  const textCol = styles.getPropertyValue("--text").trim() || "#F4F7FF";
+  const mutedCol = styles.getPropertyValue("--muted").trim() || "#92A0BD";
+  const goldCol = styles.getPropertyValue("--gold").trim() || "#FFD166";
+
+  const grad = octx.createRadialGradient(300, 340, 40, 300, 380, 460);
+  grad.addColorStop(0, bgRad);
+  grad.addColorStop(1, bg);
+  octx.fillStyle = grad;
+  octx.fillRect(0, 0, 600, 760);
+
+  // Header
+  octx.textAlign = "center";
+  octx.fillStyle = goldCol;
+  octx.font = "800 18px system-ui, sans-serif";
+  octx.fillText(mode === "daily" ? `DAILY RING #${getTodayKey()}` : "ENDLESS RUN", 300, 56);
+
+  octx.fillStyle = textCol;
+  octx.font = "900 42px system-ui, sans-serif";
+  octx.fillText("SNAP RING", 300, 102);
+
+  // Snapshot of the actual concentric ring board
+  const snapCx = 300;
+  const snapCy = 325;
+  const snapCore = 30;
+  const snapW = 19;
+  octx.strokeStyle = theme.gridLine;
+  octx.lineWidth = 1.5;
+  for (let l = 1; l <= MAX_LAYERS; l++) {
+    octx.beginPath();
+    octx.arc(snapCx, snapCy, snapCore + l * snapW, 0, Math.PI * 2);
+    octx.stroke();
+  }
+  for (let s = 0; s < SECTORS; s++) {
+    for (let l = 0; l < board[s].length; l++) {
+      const cell = board[s][l];
+      const startA = s * SECTOR_ANGLE - Math.PI / 2 + 0.03;
+      const endA = (s + 1) * SECTOR_ANGLE - Math.PI / 2 - 0.03;
+      const innerR = snapCore + l * snapW + 2;
+      const outerR = innerR + snapW - 4;
+      octx.beginPath();
+      octx.arc(snapCx, snapCy, outerR, startA, endA);
+      octx.arc(snapCx, snapCy, innerR, endA, startA, true);
+      octx.closePath();
+      octx.fillStyle = cell.color === WILD ? goldCol : theme.colors[cell.color] || "#FFF";
+      octx.fill();
+    }
+  }
+  octx.beginPath();
+  octx.arc(snapCx, snapCy, snapCore - 2, 0, Math.PI * 2);
+  octx.fillStyle = theme.core;
+  octx.fill();
+  octx.strokeStyle = theme.coreStroke;
+  octx.lineWidth = 3;
+  octx.stroke();
+
+  // Score & Stats
+  octx.fillStyle = goldCol;
+  octx.font = "900 64px system-ui, sans-serif";
+  octx.fillText(score.toLocaleString(), 300, 565);
+
+  octx.fillStyle = textCol;
+  octx.font = "700 22px system-ui, sans-serif";
+  const streakStr = dailyStreak.count > 0 ? `  •  🔥 ${dailyStreak.count}D` : "";
+  octx.fillText(`MAX ${maxCascade}×  •  RINGS ${ringsSnapped}${streakStr}`, 300, 615);
+
+  octx.fillStyle = mutedCol;
+  octx.font = "700 18px system-ui, sans-serif";
+  octx.fillText("Play free: micmuz.github.io/snap-ring", 300, 710);
+
+  const blob = await new Promise((res) => off.toBlob(res, "image/png"));
+  if (!blob) return;
+
+  const file = new File([blob], "snap-ring-score.png", { type: "image/png" });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({
+        title: "SNAP RING Score",
+        text: sharePreviewEl.textContent,
+        files: [file]
+      });
+      return;
+    } catch {
+      // Fallback to download if user cancels or share fails
+    }
+  }
+
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "snap-ring-score.png";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast("🖼️ Score card PNG downloaded!");
 }
 
 function triggerGameOver(wonDaily = false) {
@@ -914,11 +1159,12 @@ function triggerGameOver(wonDaily = false) {
   // Show 1-time Save Run (Rewarded Video Hook) on failure
   btnSaveRun.hidden = wonDaily || usedSave;
 
-  // Show spoiler-free share card
+  // Show spoiler-free share card + PNG image card button
   const shareText = buildShareText(wonDaily);
   sharePreviewEl.textContent = shareText;
   sharePreviewEl.hidden = false;
   btnShareResult.hidden = false;
+  btnShareImage.hidden = false;
 
   gameoverDialog.showModal();
 }
@@ -1300,10 +1546,15 @@ modeDailyBtn.addEventListener("click", () => {
 });
 
 btnTheme.addEventListener("click", () => {
-  themeIdx = (themeIdx + 1) % THEME_ORDER.length;
-  const key = THEME_ORDER[themeIdx];
-  document.body.dataset.theme = key;
-  showToast(`🎨 ${THEMES[key].name}`);
+  const unlocked = getUnlockedThemeKeys();
+  const curKey = THEME_ORDER[themeIdx];
+  const nextPos = (unlocked.indexOf(curKey) + 1) % unlocked.length;
+  const nextKey = unlocked[nextPos];
+  themeIdx = THEME_ORDER.indexOf(nextKey);
+  document.body.dataset.theme = nextKey;
+  const lockedCount = THEME_ORDER.length - unlocked.length;
+  const hint = lockedCount > 0 ? ` (${lockedCount} more in 🏆 Goals)` : "";
+  showToast(`🎨 ${THEMES[nextKey].name}${hint}`);
 });
 
 btnSound.addEventListener("click", () => {
@@ -1323,6 +1574,8 @@ btnCloseLb.addEventListener("click", () => leaderboardDialog.close("close"));
 
 lbTabEndless.addEventListener("click", () => renderLeaderboard("endless"));
 lbTabDaily.addEventListener("click", () => renderLeaderboard("daily"));
+lbTabMilestones.addEventListener("click", () => renderLeaderboard("milestones"));
+btnShareImage.addEventListener("click", () => shareScoreCardImage());
 
 playerNameInput.addEventListener("input", () => {
   const cleaned = playerNameInput.value.trim().toUpperCase().slice(0, 12);

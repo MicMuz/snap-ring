@@ -43,6 +43,34 @@ body[data-theme="paper"] {
   --gold: #d97706;
 }
 
+body[data-theme="cyber"] {
+  --bg: #070614;
+  --bg-radial: #180d36;
+  --surface: rgba(0, 245, 212, 0.07);
+  --surface-strong: rgba(0, 245, 212, 0.15);
+  --border: rgba(0, 245, 212, 0.22);
+  --text: #eefcff;
+  --muted: #8fb8d8;
+  --accent: #00f5d4;
+  --accent-ink: #04131c;
+  --danger: #ff2a85;
+  --gold: #ffe66d;
+}
+
+body[data-theme="sakura"] {
+  --bg: #1c1219;
+  --bg-radial: #2f1b28;
+  --surface: rgba(255, 194, 212, 0.08);
+  --surface-strong: rgba(255, 194, 212, 0.16);
+  --border: rgba(255, 194, 212, 0.2);
+  --text: #fff2f6;
+  --muted: #cfa9b8;
+  --accent: #ff8fab;
+  --accent-ink: #240c16;
+  --danger: #ff4d6d;
+  --gold: #ffd166;
+}
+
 * {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
@@ -673,5 +701,75 @@ dialog::backdrop {
 body.fever-active .phone-stage {
   box-shadow: inset 0 0 48px rgba(255, 209, 102, 0.14);
 }
+
+/* === Share Button Row & Streak / Milestones === */
+.share-btn-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.streak-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(255, 209, 102, 0.16), rgba(255, 94, 108, 0.14));
+  border: 1px solid rgba(255, 209, 102, 0.32);
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--gold);
+}
+
+.streak-freeze {
+  font-size: 0.72rem;
+  color: #93c5fd;
+}
+
+.milestone-row {
+  display: grid;
+  grid-template-columns: 32px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 0.82rem;
+}
+
+.milestone-row.done {
+  border-color: var(--accent);
+  background: var(--surface-strong);
+}
+
+.milestone-icon {
+  font-size: 1.25rem;
+  text-align: center;
+}
+
+.milestone-body strong {
+  display: block;
+  font-size: 0.85rem;
+}
+
+.milestone-body span {
+  display: block;
+  font-size: 0.73rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.milestone-status {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--muted);
+}
+
+.milestone-row.done .milestone-status {
+  color: var(--accent);
+}
+
 
 
