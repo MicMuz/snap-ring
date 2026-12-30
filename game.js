@@ -425,6 +425,15 @@ sound.setTheme(THEME_ORDER[themeIdx]);
 let particles = [];
 let floaters = [];
 let beatPulses = []; // Expanding radial shockwaves on cascade pops
+let flashAlpha = 0;
+let flashColor = "#FFD166";
+let motes = Array.from({ length: 22 }, (_, i) => ({
+  angle: (i / 22) * Math.PI * 2,
+  dist: 0.42 + (i % 5) * 0.14,
+  speed: (i % 2 === 0 ? 1 : -1) * (0.04 + (i % 4) * 0.018),
+  size: 1.2 + (i % 3) * 0.75,
+  alpha: 0.12 + (i % 4) * 0.06
+}));
 let shakeTime = 0;
 let shakeMag = 0;
 let hitStopUntil = 0;
@@ -543,6 +552,9 @@ function spawnIncoming(isFirst = false) {
         if (colors[slot] !== WILD) locks[slot] = true;
       }
       showMilestoneBanner("👑", "BOSS RING!", "Bomb Arc + Double Locks • Bonus Fever!");
+      if (sound.playBossAppear) sound.playBossAppear();
+      flashColor = "#FFD166";
+      flashAlpha = 0.26;
     } else {
       const roll = rng();
       if ((ringsSnapped + 1) % 10 === 0 || roll < 0.08) {
@@ -928,6 +940,8 @@ function checkMatchesAndCascade() {
       saveStats();
       slowMoTimer = 0.28;
       sound.playClutchSave();
+      flashColor = "#4EA8DE";
+      flashAlpha = 0.28;
       spawnFloater(cx, cy + 52, "⚡ CLUTCH SAVE! +150", "#4EA8DE", 20);
     }
 
@@ -976,6 +990,8 @@ function checkMatchesAndCascade() {
       saveBest();
       unlockMilestone("core_clear");
       sound.playCoreClear();
+      flashColor = "#2EE59D";
+      flashAlpha = 0.34;
       spawnFloater(cx, cy + 28, "✨ CORE CLEAR! +500", "#2EE59D", 22);
       for (let i = 0; i < 36; i++) {
         spawnParticles(cx, cy, theme.colors[i % theme.colors.length], 1);
@@ -1567,6 +1583,28 @@ function drawArcSegment(sector, layer, colorIdx, scale = 1, flash = 0, angleOffs
 
   ctx.fill();
 
+  // Subtle radial glass bevel (inner depth + bright outer rim sheen)
+  const bevel = ctx.createRadialGradient(cx, cy, innerR, cx, cy, outerR);
+  bevel.addColorStop(0, "rgba(0, 0, 0, 0.16)");
+  bevel.addColorStop(0.45, "rgba(255, 255, 255, 0.06)");
+  bevel.addColorStop(0.86, "rgba(255, 255, 255, 0.2)");
+  bevel.addColorStop(1, "rgba(255, 255, 255, 0.05)");
+  ctx.fillStyle = bevel;
+  ctx.fill();
+
+  // Crisp glossy top-edge arc stroke
+  ctx.beginPath();
+  ctx.arc(cx, cy, outerR - 0.8, startA + 0.02, endA - 0.02);
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.34)";
+  ctx.lineWidth = 1.25;
+  ctx.stroke();
+
+  // Re-trace arc path for subsequent overlays (bomb/lock/flash)
+  ctx.beginPath();
+  ctx.arc(cx, cy, outerR, startA, endA);
+  ctx.arc(cx, cy, innerR, endA, startA, true);
+  ctx.closePath();
+
   // Bomb Arc highlight & glyph
   if (bomb) {
     ctx.strokeStyle = "#FF5E6C";
@@ -1574,7 +1612,7 @@ function drawArcSegment(sector, layer, colorIdx, scale = 1, flash = 0, angleOffs
     ctx.stroke();
     const midA = (startA + endA) / 2;
     const midR = (innerR + outerR) / 2;
-    ctx.fillStyle = "rgba(255, 94, 108, 0.25)";
+    ctx.fillStyle = "rgba(255, 94, 108, 0.28)";
     ctx.beginPath();
     ctx.arc(cx + Math.cos(midA) * midR, cy + Math.sin(midA) * midR, Math.max(7, ringWidth * 0.36), 0, Math.PI * 2);
     ctx.fill();
@@ -1584,13 +1622,13 @@ function drawArcSegment(sector, layer, colorIdx, scale = 1, flash = 0, angleOffs
     ctx.textBaseline = "middle";
     ctx.fillText("💣", cx + Math.cos(midA) * midR, cy + Math.sin(midA) * midR + 1);
   } else if (locked) {
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.88)";
     ctx.lineWidth = 2.2;
     ctx.stroke();
 
     const midA = (startA + endA) / 2;
     const midR = (innerR + outerR) / 2;
-    ctx.fillStyle = "rgba(11, 15, 26, 0.72)";
+    ctx.fillStyle = "rgba(11, 15, 26, 0.74)";
     ctx.beginPath();
     ctx.arc(cx + Math.cos(midA) * midR, cy + Math.sin(midA) * midR, Math.max(6, ringWidth * 0.34), 0, Math.PI * 2);
     ctx.fill();
@@ -1633,6 +1671,21 @@ function render(now, dt) {
     const sy = (Math.random() - 0.5) * 2 * shakeMag * (shakeTime / 0.25);
     ctx.translate(sx, sy);
   }
+
+  // Ambient drifting stardust motes (speed up & glow gold during Fever Mode)
+  const moteBoost = feverTimer > 0 ? 2.4 : mode === "zen" ? 0.65 : 1;
+  ctx.save();
+  for (let i = 0; i < motes.length; i++) {
+    const m = motes[i];
+    m.angle += m.speed * moteBoost * dt;
+    const r = Math.min(w, h) * 0.48 * m.dist + Math.sin(now * 0.001 + i) * 6;
+    ctx.globalAlpha = m.alpha * (feverTimer > 0 ? 1.65 : 1);
+    ctx.fillStyle = feverTimer > 0 ? "#FFD166" : theme.coreStroke;
+    ctx.beginPath();
+    ctx.arc(cx + Math.cos(m.angle) * r, cy + Math.sin(m.angle) * r, m.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
 
   // Subtle concentric guide rings + sector spokes
   ctx.strokeStyle = theme.gridLine;
@@ -1723,6 +1776,7 @@ function render(now, dt) {
     for (let l = 0; l < col.length; l++) {
       const cell = col[l];
       cell.curLayer += (l - cell.curLayer) * Math.min(1, dt * 22);
+      cell.scale += (1 - cell.scale) * Math.min(1, dt * 16);
       if (cell.flash > 0) cell.flash = Math.max(0, cell.flash - dt * 3.5);
       drawArcSegment(s, cell.curLayer, cell.color, cell.scale, cell.flash, 0, 1, cell.locked, cell.bomb);
     }
@@ -1845,10 +1899,29 @@ function render(now, dt) {
   corePulse = Math.max(0, corePulse - dt * 4);
   const coreR = coreRadius - 3 + corePulse * 5;
   ctx.save();
+  ctx.shadowColor = feverTimer > 0 ? "rgba(255, 209, 102, 0.55)" : theme.coreStroke;
+  ctx.shadowBlur = feverTimer > 0 ? 18 : 10;
   ctx.beginPath();
   ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
   ctx.fillStyle = theme.core;
   ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // Machined glass top-left specular sheen inside core
+  const coreSheen = ctx.createRadialGradient(
+    cx - coreR * 0.28,
+    cy - coreR * 0.32,
+    coreR * 0.08,
+    cx,
+    cy,
+    coreR
+  );
+  coreSheen.addColorStop(0, "rgba(255, 255, 255, 0.22)");
+  coreSheen.addColorStop(0.55, "rgba(255, 255, 255, 0.03)");
+  coreSheen.addColorStop(1, "rgba(0, 0, 0, 0.24)");
+  ctx.fillStyle = coreSheen;
+  ctx.fill();
+
   ctx.lineWidth = 2.5;
   ctx.strokeStyle = feverTimer > 0 ? "#FFD166" : shieldAvailable ? "#4EA8DE" : theme.coreStroke;
   ctx.stroke();
@@ -1934,7 +2007,7 @@ function render(now, dt) {
   );
   ctx.restore();
 
-  // Particles
+  // Particles (varied glowing dots, shards, and diamond glints)
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i];
     p.life -= dt;
@@ -1944,19 +2017,35 @@ function render(now, dt) {
     }
     p.x += p.vx * dt;
     p.y += p.vy * dt;
-    p.vx *= 0.95;
-    p.vy *= 0.95;
+    p.vx *= 0.94;
+    p.vy *= 0.94;
+    if (p.vr) p.rot = (p.rot || 0) + p.vr * dt;
 
+    const lifeRatio = Math.max(0, p.life / p.maxLife);
     ctx.save();
-    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+    ctx.globalAlpha = lifeRatio;
     ctx.fillStyle = p.color;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.rot || 0);
+    if (p.shape === "shard") {
+      ctx.fillRect(-p.size * 1.4, -p.size * 0.42, p.size * 2.8, p.size * 0.84);
+    } else if (p.shape === "diamond") {
+      ctx.beginPath();
+      ctx.moveTo(0, -p.size * 1.35);
+      ctx.lineTo(p.size * 0.9, 0);
+      ctx.lineTo(0, p.size * 1.35);
+      ctx.lineTo(-p.size * 0.9, 0);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.arc(0, 0, p.size * (0.5 + 0.5 * lifeRatio), 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 
-  // Floating score/cascade popups
+  // Floating score/cascade popups (easeOutBack pop-in)
   for (let i = floaters.length - 1; i >= 0; i--) {
     const f = floaters[i];
     f.life -= dt;
@@ -1964,20 +2053,40 @@ function render(now, dt) {
       floaters.splice(i, 1);
       continue;
     }
-    f.y -= 42 * dt;
+    const progress = 1 - f.life / f.maxLife;
+    const popT = Math.min(1, progress / 0.22);
+    const c1 = 1.70158;
+    const c3 = c1 + 1;
+    const popScale = progress < 0.22 ? 1 + c3 * Math.pow(popT - 1, 3) + c1 * Math.pow(popT - 1, 2) : 1;
+    f.y -= (36 + 24 * (1 - progress)) * dt;
     ctx.save();
-    ctx.globalAlpha = Math.min(1, (f.life / f.maxLife) * 1.4);
+    ctx.globalAlpha = Math.min(1, (f.life / f.maxLife) * 1.5);
+    ctx.translate(f.x, f.y);
+    ctx.scale(Math.max(0.2, popScale), Math.max(0.2, popScale));
     ctx.font = `800 ${f.size}px system-ui, sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = f.color;
-    ctx.shadowColor = "rgba(0,0,0,0.6)";
-    ctx.shadowBlur = 8;
-    ctx.fillText(f.text, f.x, f.y);
+    ctx.shadowColor = "rgba(0,0,0,0.65)";
+    ctx.shadowBlur = 10;
+    ctx.fillText(f.text, 0, 0);
     ctx.restore();
   }
 
   ctx.restore();
+
+  // Subtle screen edge flash vignette on Fever, Clutch Save, Boss, or Core Clear
+  if (flashAlpha > 0.005) {
+    flashAlpha = Math.max(0, flashAlpha - dt * 2.2);
+    ctx.save();
+    const vig = ctx.createRadialGradient(cx, cy, coreRadius * 1.5, cx, cy, Math.max(w, h) * 0.68);
+    vig.addColorStop(0, "rgba(0,0,0,0)");
+    vig.addColorStop(1, flashColor);
+    ctx.globalAlpha = flashAlpha;
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  }
 }
 
 /* === Main Loop === */

@@ -308,6 +308,15 @@ class SoundEngine {
     return 60 / bpm / 2;
   }
 
+  _duckMusic(depth = 0.5, holdSec = 0.35) {
+    if (!this.ctx || !this.musicGain || !this.musicEnabled) return;
+    const now = this.ctx.currentTime;
+    const target = this._targetMusicGain();
+    this.musicGain.gain.cancelScheduledValues(now);
+    this.musicGain.gain.setTargetAtTime(Math.max(0.0001, target * depth), now, 0.03);
+    this.musicGain.gain.setTargetAtTime(target, now + holdSec, 0.25);
+  }
+
   _scheduleMusic() {
     if (!this.ctx || !this.musicEnabled || this.ctx.state !== "running") return;
     const horizon = this.ctx.currentTime + 0.28;
@@ -318,47 +327,67 @@ class SoundEngine {
     while (this._nextStepTime < horizon) {
       this._playMusicStep(this._step, this._nextStepTime);
       this._nextStepTime += this._stepDuration();
-      this._step = (this._step + 1) % 32;
+      this._step = (this._step + 1) % 64;
     }
   }
 
   _playMusicStep(step, t) {
     const kit = this.kit;
-    const bar = Math.floor(step / 8); // 0..3
+    const sectionB = step >= 32; // Bars 4..7 bring evolving melody + lush ninth
+    const bar = Math.floor(step / 8) % 4; // 0..3 within section
     const beatInBar = step % 8;
-    const bassFreq = kit.bass[bar];
+    const baseBass = kit.bass[bar];
+    const bassFreq = sectionB && bar === 2 ? baseBass * 1.122 : baseBass;
 
-    // Warm chord pad every bar
+    // Warm chord pad every bar (richer extension in Section B)
     if (beatInBar === 0) {
-      const dur = this._stepDuration() * 8.2;
+      const dur = this._stepDuration() * 8.3;
       const root = bassFreq * 2;
       const fifth = root * 1.498;
-      [root, fifth].forEach((f, idx) => {
+      const tones = sectionB ? [root, fifth, root * 2.245] : [root, fifth];
+      tones.forEach((f, idx) => {
         const osc = this.ctx.createOscillator();
         const g = this.ctx.createGain();
-        osc.type = kit.padWave;
+        osc.type = idx === 2 ? "sine" : kit.padWave;
         osc.frequency.setValueAtTime(f, t);
-        const peak = idx === 0 ? 0.09 : 0.055;
+        const peak = idx === 0 ? 0.088 : idx === 1 ? 0.052 : 0.028;
         g.gain.setValueAtTime(0.0001, t);
-        g.gain.linearRampToValueAtTime(peak, t + 0.28);
+        g.gain.linearRampToValueAtTime(peak, t + 0.32);
         g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
         osc.connect(g);
         g.connect(this.musicFilter);
         osc.start(t);
-        osc.stop(t + dur + 0.04);
+        osc.stop(t + dur + 0.05);
       });
+    }
+
+    // Warm sub-bass groove (follows root & fifth subtly on non-Zen modes)
+    if (this.musicMode !== "zen" && !this.musicPaused && (beatInBar === 0 || (beatInBar === 6 && sectionB))) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(beatInBar === 6 ? bassFreq * 1.498 : bassFreq, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(this.musicFever ? 0.13 : 0.085, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + this._stepDuration() * 2.6);
+      osc.connect(g);
+      g.connect(this.musicFilter);
+      osc.start(t);
+      osc.stop(t + this._stepDuration() * 2.8);
     }
 
     // Soft rhythmic pulse / kick
     if (this.musicFever && beatInBar % 2 === 0) {
-      this._playSoftKick(t, 0.18, this.musicFilter);
+      this._playSoftKick(t, beatInBar === 0 ? 0.19 : 0.15, this.musicFilter);
     } else if (this.musicMode !== "zen" && (beatInBar === 0 || beatInBar === 4)) {
-      this._playSoftKick(t, this.musicDanger ? 0.14 : 0.09, this.musicFilter);
+      this._playSoftKick(t, this.musicDanger ? 0.14 : 0.095, this.musicFilter);
     }
 
-    // Brushed hi-hat groove (skip in Zen)
+    // Humanized brushed hi-hat groove (skip in Zen)
     if (this.musicMode !== "zen" && !this.musicPaused) {
-      const hitHat = this.musicFever ? beatInBar % 2 === 1 : beatInBar === 2 || beatInBar === 6;
+      const hitHat = this.musicFever
+        ? beatInBar % 2 === 1
+        : beatInBar === 2 || beatInBar === 6 || (sectionB && beatInBar === 7);
       if (hitHat && this.noiseBuffer) {
         const src = this.ctx.createBufferSource();
         src.buffer = this.noiseBuffer;
@@ -366,22 +395,29 @@ class SoundEngine {
         hp.type = "highpass";
         hp.frequency.value = this.musicFever ? 6800 : 5400;
         const g = this.ctx.createGain();
-        g.gain.setValueAtTime(this.musicFever ? 0.045 : 0.025, t);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+        const accent = beatInBar === 6 ? 1.25 : beatInBar === 7 ? 0.7 : 1;
+        g.gain.setValueAtTime((this.musicFever ? 0.044 : 0.024) * accent, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.048);
         src.connect(hp);
         hp.connect(g);
         g.connect(this.musicFilter);
         src.start(t);
-        src.stop(t + 0.05);
+        src.stop(t + 0.055);
       }
     }
 
-    // Gentle melodic arpeggio / droplets
+    // Evolving melodic arpeggio / droplets (A vs B phrasing)
     const arpPattern = this.musicFever
-      ? [0, 2, 4, 5, 4, 7, 5, 3]
+      ? sectionB
+        ? [2, 4, 5, 7, 5, 4, 6, 3]
+        : [0, 2, 4, 5, 4, 7, 5, 3]
       : this.musicMode === "zen"
-        ? [0, -1, 3, -1, -1, 5, -1, 2]
-        : [0, -1, 2, 4, -1, 5, 3, -1];
+        ? sectionB
+          ? [2, -1, 5, -1, 3, -1, 6, -1]
+          : [0, -1, 3, -1, -1, 5, -1, 2]
+        : sectionB
+          ? [0, 3, -1, 5, 4, -1, 7, 2]
+          : [0, -1, 2, 4, -1, 5, 3, -1];
     const deg = arpPattern[beatInBar];
     if (deg >= 0 && !this.musicPaused) {
       const noteFreq = kit.notes[(deg + bar) % kit.notes.length] * (this.musicFever ? 1.5 : 1);
@@ -389,16 +425,16 @@ class SoundEngine {
       const g = this.ctx.createGain();
       osc.type = kit.wave;
       osc.frequency.setValueAtTime(noteFreq, t);
-      const peak = this.musicFever ? 0.07 : this.musicMode === "zen" ? 0.055 : 0.05;
-      const tail = this.musicMode === "zen" ? 0.65 : 0.28;
+      const peak = this.musicFever ? 0.068 : this.musicMode === "zen" ? 0.052 : 0.048;
+      const tail = this.musicMode === "zen" ? 0.72 : 0.3;
       g.gain.setValueAtTime(0.0001, t);
       g.gain.linearRampToValueAtTime(peak, t + 0.012);
       g.gain.exponentialRampToValueAtTime(0.0001, t + tail);
       osc.connect(g);
       g.connect(this.musicFilter);
-      if (this.shimmerSend && (this.musicMode === "zen" || this.musicFever)) {
+      if (this.shimmerSend && (this.musicMode === "zen" || this.musicFever || sectionB)) {
         const send = this.ctx.createGain();
-        send.gain.value = this.musicMode === "zen" ? 0.35 : 0.22;
+        send.gain.value = this.musicMode === "zen" ? 0.36 : 0.22;
         g.connect(send);
         send.connect(this.shimmerSend);
       }
@@ -467,19 +503,30 @@ class SoundEngine {
     return Boolean(this.ctx && this.sfxGain);
   }
 
+  _panNode(pan = 0) {
+    if (this.ctx && typeof this.ctx.createStereoPanner === "function") {
+      const p = this.ctx.createStereoPanner();
+      p.pan.value = Math.max(-0.85, Math.min(0.85, pan));
+      p.connect(this.sfxGain);
+      return p;
+    }
+    return this.sfxGain;
+  }
+
   playSnap() {
     this.vibrate(14);
     if (!this._ready()) return;
 
     const now = this.ctx.currentTime;
     const kit = this.kit;
+    const jitter = 0.985 + Math.random() * 0.03;
 
     // Warm tactile body thud
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = "triangle";
-    osc.frequency.setValueAtTime(kit.snapFreq, now);
-    osc.frequency.exponentialRampToValueAtTime(kit.snapFreq * 0.42, now + 0.068);
+    osc.frequency.setValueAtTime(kit.snapFreq * jitter, now);
+    osc.frequency.exponentialRampToValueAtTime(kit.snapFreq * 0.42 * jitter, now + 0.068);
 
     gain.gain.setValueAtTime(0.24, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
@@ -495,11 +542,11 @@ class SoundEngine {
       n.buffer = this.noiseBuffer;
       const bp = this.ctx.createBiquadFilter();
       bp.type = "bandpass";
-      bp.frequency.value = this.themeKey === "wood" ? 1300 : 2800;
+      bp.frequency.value = (this.themeKey === "wood" ? 1300 : 2800) * jitter;
       bp.Q.value = 2.0;
       const ng = this.ctx.createGain();
-      ng.gain.setValueAtTime(0.06, now);
-      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.025);
+      ng.gain.setValueAtTime(0.062, now);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.026);
       n.connect(bp);
       bp.connect(ng);
       ng.connect(this.sfxGain);
@@ -514,16 +561,20 @@ class SoundEngine {
 
     const now = this.ctx.currentTime;
     const kit = this.kit;
-    const freq = PENTATONIC[Math.min(comboIndex, PENTATONIC.length - 1)];
+    const jitter = 0.99 + Math.random() * 0.02;
+    const freq = PENTATONIC[Math.min(comboIndex, PENTATONIC.length - 1)] * jitter;
+    const pan = comboIndex === 0 ? 0 : (comboIndex % 2 === 0 ? 1 : -1) * Math.min(0.65, 0.22 + comboIndex * 0.08);
+    if (comboIndex >= 2) this._duckMusic(0.55, 0.28);
 
-    // Filtered marimba/bell fundamental
+    // Filtered marimba/bell fundamental with subtle stereo spread
+    const out = this._panNode(pan);
     const filter = this.ctx.createBiquadFilter();
     filter.type = "lowpass";
     filter.frequency.value = kit.filterHz;
-    filter.connect(this.sfxGain);
+    filter.connect(out);
     if (this.shimmerSend) {
       const send = this.ctx.createGain();
-      send.gain.value = Math.min(0.45, 0.22 + comboIndex * 0.04);
+      send.gain.value = Math.min(0.48, 0.22 + comboIndex * 0.045);
       filter.connect(send);
       send.connect(this.shimmerSend);
     }
@@ -811,9 +862,39 @@ class SoundEngine {
     }
   }
 
+  playBossAppear() {
+    this.vibrate([35, 22, 55]);
+    if (!this._ready()) return;
+    this._duckMusic(0.35, 0.7);
+    const now = this.ctx.currentTime;
+    // Deep brass-like low swell
+    [130.81, 196.0, 261.63].forEach((f, idx) => {
+      const osc = this.ctx.createOscillator();
+      const lp = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+      osc.type = idx === 0 ? "sawtooth" : "triangle";
+      osc.frequency.setValueAtTime(f * 0.96, now);
+      osc.frequency.exponentialRampToValueAtTime(f, now + 0.25);
+      lp.type = "lowpass";
+      lp.frequency.setValueAtTime(420, now);
+      lp.frequency.exponentialRampToValueAtTime(1600, now + 0.28);
+      lp.frequency.exponentialRampToValueAtTime(360, now + 0.72);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(idx === 0 ? 0.14 : 0.09, now + 0.12);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.75);
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(this.sfxGain);
+      if (this.shimmerSend) g.connect(this.shimmerSend);
+      osc.start(now);
+      osc.stop(now + 0.78);
+    });
+  }
+
   playClutchSave() {
     this.vibrate([22, 16, 36, 16, 52]);
     if (!this._ready()) return;
+    this._duckMusic(0.4, 0.55);
     const now = this.ctx.currentTime;
     // Dramatic rising shimmer chord
     [392.0, 523.25, 659.25, 1046.5].forEach((f, idx) => {
