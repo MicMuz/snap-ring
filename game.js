@@ -19,6 +19,7 @@ const SECTOR_ANGLE = (Math.PI * 2) / SECTORS;
 const MAX_LAYERS = 7; // Danger line at layer 7
 const DAILY_TOTAL_RINGS = 25;
 const WEEKLY_TOTAL_RINGS = 50;
+const BLITZ_SECONDS = 60;
 
 const CORE_SKINS = [
   { id: "classic", name: "Classic Core", icon: "◯", reqStreak: 0 },
@@ -187,6 +188,7 @@ function getWeekKey() {
 const modeEndlessBtn = document.getElementById("mode-endless");
 const modeDailyBtn = document.getElementById("mode-daily");
 const modeWeeklyBtn = document.getElementById("mode-weekly");
+const modeBlitzBtn = document.getElementById("mode-blitz");
 const modeZenBtn = document.getElementById("mode-zen");
 const btnTheme = document.getElementById("btn-theme");
 const btnSound = document.getElementById("btn-sound");
@@ -233,22 +235,40 @@ const sharePreviewEl = document.getElementById("share-preview");
 const btnSaveRun = document.getElementById("btn-save-run");
 const btnShareResult = document.getElementById("btn-share-result");
 const btnShareImage = document.getElementById("btn-share-image");
+const btnChallengeLink = document.getElementById("btn-challenge-link");
 const btnPlayAgain = document.getElementById("btn-play-again");
+const milestoneBannerEl = document.getElementById("milestone-banner");
+const milestoneBannerIcon = document.getElementById("milestone-banner-icon");
+const milestoneBannerTitle = document.getElementById("milestone-banner-title");
+const milestoneBannerDesc = document.getElementById("milestone-banner-desc");
 const toastEl = document.getElementById("toast");
 
 /* === Game State === */
 let themeIdx = 0;
-let mode = "endless"; // "endless" | "daily" | "weekly" | "zen"
+let mode = "endless"; // "endless" | "daily" | "weekly" | "blitz" | "zen"
 let rng = Math.random;
 
 let board = []; // Array of 6 columns: board[sector] = [{ color, curLayer, scale, flash, locked, bomb }]
-let incoming = null; // { colors: [6], locks: [6], angle, omega, radiusLayer, twist, bombSector }
+let incoming = null; // { colors: [6], locks: [6], angle, omega, radiusLayer, twist, bombSector, isBoss }
 let state = "playing"; // "playing" | "animating" | "perk" | "gameover"
 
 let score = 0;
 let bestEndless = Number(localStorage.getItem("snapring_best_endless") || 0);
 let bestDaily = Number(localStorage.getItem("snapring_best_daily_" + getTodayKey()) || 0);
 let bestWeekly = Number(localStorage.getItem("snapring_best_weekly_" + getWeekKey()) || 0);
+let bestBlitz = Number(localStorage.getItem("snapring_best_blitz") || 0);
+let blitzTimer = BLITZ_SECONDS;
+
+// Friend Challenge Link state (?challenge=SEED&score=2450)
+let challengeSeed = "";
+let challengeTarget = 0;
+let challengeBeaten = false;
+
+// Hold-to-Aim / Slow-Aim (one-thumb precision)
+let pointerIsDown = false;
+let pointerDownAt = 0;
+let aimSlowActive = false;
+let aimCharge = 1; // 0..1 focus meter
 
 let ringsSnapped = 0;
 let maxCascade = 1;
@@ -355,6 +375,21 @@ function recordDailyWinStreak() {
   saveDailyStreak();
 }
 
+function showMilestoneBanner(icon, title, desc = "") {
+  if (!milestoneBannerEl) {
+    showToast(`${icon} ${title}`);
+    return;
+  }
+  milestoneBannerIcon.textContent = icon;
+  milestoneBannerTitle.textContent = title;
+  milestoneBannerDesc.textContent = desc;
+  milestoneBannerEl.classList.add("show");
+  clearTimeout(showMilestoneBanner._t);
+  showMilestoneBanner._t = setTimeout(() => {
+    milestoneBannerEl.classList.remove("show");
+  }, 2900);
+}
+
 function unlockMilestone(id) {
   if (unlockedMilestones.has(id)) return;
   unlockedMilestones.add(id);
@@ -362,7 +397,7 @@ function unlockMilestone(id) {
   const m = MILESTONES.find((x) => x.id === id);
   if (m) {
     sound.playMilestoneUnlock();
-    showToast(`🎖️ ${m.title} unlocked!`);
+    showMilestoneBanner(m.icon, m.title, m.desc);
   }
 }
 
@@ -493,23 +528,36 @@ function spawnIncoming(isFirst = false) {
     }
   }
 
-  // Special Twist Rings (Endless & Weekly, starting Ring 7+)
+  // Special Twist Rings & Golden Boss Rings (Endless & Weekly, starting Ring 7+)
   let twist = null;
   let bombSector = -1;
+  let isBoss = false;
   if (!isFirst && (mode === "endless" || mode === "weekly") && ringsSnapped >= 6) {
-    const roll = rng();
-    if ((ringsSnapped + 1) % 10 === 0 || roll < 0.08) {
+    if ((ringsSnapped + 1) % 25 === 0) {
+      isBoss = true;
       twist = "bomb";
       bombSector = Math.floor(rng() * SECTORS);
       locks[bombSector] = false;
-      showToast("💣 Bomb Arc Ring!");
-    } else if ((ringsSnapped + 1) % 12 === 0) {
-      twist = "reverse";
-      dir = -dir;
-      showToast("⇄ Reverse Spin!");
-    } else if ((ringsSnapped + 1) % 15 === 0) {
-      twist = "ghost";
-      showToast("👻 Ghost Ring!");
+      for (let k = 0; k < 2; k++) {
+        const slot = (bombSector + 2 + k * 2) % SECTORS;
+        if (colors[slot] !== WILD) locks[slot] = true;
+      }
+      showMilestoneBanner("👑", "BOSS RING!", "Bomb Arc + Double Locks • Bonus Fever!");
+    } else {
+      const roll = rng();
+      if ((ringsSnapped + 1) % 10 === 0 || roll < 0.08) {
+        twist = "bomb";
+        bombSector = Math.floor(rng() * SECTORS);
+        locks[bombSector] = false;
+        showToast("💣 Bomb Arc Ring!");
+      } else if ((ringsSnapped + 1) % 12 === 0) {
+        twist = "reverse";
+        dir = -dir;
+        showToast("⇄ Reverse Spin!");
+      } else if ((ringsSnapped + 1) % 15 === 0) {
+        twist = "ghost";
+        showToast("👻 Ghost Ring!");
+      }
     }
   }
 
@@ -525,8 +573,9 @@ function spawnIncoming(isFirst = false) {
     locks,
     twist,
     bombSector,
+    isBoss,
     angle: isFirst ? SECTOR_ANGLE * 1.5 : rng() * Math.PI * 2,
-    omega: getSpinSpeed() * dir,
+    omega: getSpinSpeed() * dir * (isBoss ? 1.12 : 1),
     radiusLayer: MAX_LAYERS + 1.15
   };
 }
@@ -546,7 +595,14 @@ function maxOccupiedLayer() {
 
 function updateHUD() {
   scoreEl.textContent = score.toLocaleString();
-  const best = mode === "daily" ? bestDaily : mode === "weekly" ? bestWeekly : bestEndless;
+  const best =
+    mode === "daily"
+      ? bestDaily
+      : mode === "weekly"
+        ? bestWeekly
+        : mode === "blitz"
+          ? bestBlitz
+          : bestEndless;
   bestEl.textContent = best.toLocaleString();
   maxComboEl.textContent = `${maxCascade}×`;
 
@@ -556,13 +612,20 @@ function updateHUD() {
   } else if (mode === "weekly") {
     ringStatusEl.textContent = `WEEKLY ${Math.min(ringsSnapped + 1, WEEKLY_TOTAL_RINGS)}/${WEEKLY_TOTAL_RINGS}`;
     nextPerkEl.textContent = `${getWeekKey().slice(5)} • 2×🔒`;
+  } else if (mode === "blitz") {
+    ringStatusEl.textContent = `⏱ ${Math.ceil(blitzTimer)}s`;
+    nextPerkEl.textContent = `RING ${ringsSnapped + 1}`;
   } else if (mode === "zen") {
     ringStatusEl.textContent = `ZEN RING ${ringsSnapped + 1}`;
     nextPerkEl.textContent = "NO FAIL ∞";
   } else {
     ringStatusEl.textContent = `RING ${ringsSnapped + 1}`;
-    const toPerk = 10 - (ringsSnapped % 10);
-    nextPerkEl.textContent = `PERK IN ${toPerk}`;
+    if (challengeTarget > 0) {
+      nextPerkEl.textContent = score >= challengeTarget ? "🏆 BEATEN!" : `BEAT ${challengeTarget.toLocaleString()}`;
+    } else {
+      const toPerk = 10 - (ringsSnapped % 10);
+      nextPerkEl.textContent = `PERK IN ${toPerk}`;
+    }
   }
   modeDailyBtn.textContent = dailyStreak.count > 0 ? `Daily 🔥${dailyStreak.count}` : "Daily";
 
@@ -589,9 +652,9 @@ function updateHUD() {
 
   // Keep adaptive music locked to game mode, fever, danger, and dialogs
   const highest = maxOccupiedLayer();
-  const inDanger = mode !== "zen" && highest >= MAX_LAYERS - 1;
+  const inDanger = mode !== "zen" && mode !== "blitz" && highest >= MAX_LAYERS - 1;
   sound.setMusicState({
-    mode,
+    mode: mode === "blitz" ? "weekly" : mode,
     fever: isFever,
     danger: inDanger,
     paused: state === "perk" || state === "gameover"
@@ -602,11 +665,13 @@ function updateHUD() {
 function resetGame(newMode = mode) {
   mode = newMode;
   rng =
-    mode === "daily"
-      ? mulberry32(hashString("SNAPRING-" + getTodayKey()))
-      : mode === "weekly"
-        ? mulberry32(hashString("SNAPRING-WEEKLY-" + getWeekKey()))
-        : Math.random;
+    challengeSeed && mode === "endless"
+      ? mulberry32(hashString("CHALLENGE-" + challengeSeed))
+      : mode === "daily"
+        ? mulberry32(hashString("SNAPRING-" + getTodayKey()))
+        : mode === "weekly"
+          ? mulberry32(hashString("SNAPRING-WEEKLY-" + getWeekKey()))
+          : Math.random;
 
   if (perkDialog.open) perkDialog.close();
   if (gameoverDialog.open) gameoverDialog.close();
@@ -625,6 +690,11 @@ function resetGame(newMode = mode) {
   zoneBoostActive = false;
   popStreak = 0;
   feverTimer = 0;
+  blitzTimer = BLITZ_SECONDS;
+  challengeBeaten = false;
+  aimCharge = 1;
+  aimSlowActive = false;
+  pointerIsDown = false;
   scoredThisTurn = false;
   slowMoTimer = 0;
   clutchArmed = false;
@@ -662,7 +732,7 @@ function handleSnap() {
   }
 
   // Arm Clutch Save if snapping while 1 ring from the Danger Line!
-  clutchArmed = mode !== "zen" && maxOccupiedLayer() >= MAX_LAYERS - 1;
+  clutchArmed = mode !== "zen" && mode !== "blitz" && maxOccupiedLayer() >= MAX_LAYERS - 1;
   clutchAwardedThisTurn = false;
 
   // Check if snapped inside the Golden Speed Zone!
@@ -836,6 +906,20 @@ function checkMatchesAndCascade() {
     const gained = Math.round((totalPopped * 25 + totalUnlocked * 40) * currentCascade * perkMult * zoneMult * feverMult);
     score += gained;
 
+    // Blitz 60s Mode: reward matches & cascades with extra seconds!
+    if (mode === "blitz" && totalPopped > 0) {
+      const addSec = currentCascade >= 2 ? 2 : 1;
+      blitzTimer = Math.min(99, blitzTimer + addSec);
+      spawnFloater(cx, cy - coreRadius - 24, `+${addSec}s`, "#2EE59D", 16);
+    }
+
+    // Friend Challenge target celebration
+    if (challengeTarget > 0 && !challengeBeaten && score >= challengeTarget) {
+      challengeBeaten = true;
+      sound.playHighScore();
+      showMilestoneBanner("🏆", "CHALLENGE BEATEN!", `You topped ${challengeTarget.toLocaleString()} pts!`);
+    }
+
     // Clutch Save bonus when snapping 1 ring from Danger Line!
     if (clutchArmed && !clutchAwardedThisTurn && totalPopped > 0) {
       clutchAwardedThisTurn = true;
@@ -913,6 +997,12 @@ function checkMatchesAndCascade() {
 
   // Cascade settled — check Danger Line (Zen mode auto-trims outer layer instead of failing!)
   if (maxOccupiedLayer() >= MAX_LAYERS) {
+    if (mode === "blitz") {
+      clearOuterLayers(1);
+      animTimer = 0.14;
+      pendingStep = finishTurn;
+      return;
+    }
     if (mode === "zen") {
       clearOuterLayers(1);
       spawnFloater(cx, cy - coreRadius - 24, "🌿 ZEN FLOW", "#2EE59D", 16);
@@ -1415,12 +1505,18 @@ function triggerGameOver(wonDaily = false) {
   // Show 1-time Save Run (Rewarded Video Hook) on failure
   btnSaveRun.hidden = wonDaily || usedSave;
 
-  // Show spoiler-free share card + PNG image card button
+  if (mode === "blitz") {
+    gameoverEyebrow.textContent = `BLITZ 60s COMPLETE!${rankNote}`;
+    gameoverTitle.textContent = "Time's Up!";
+  }
+
+  // Show spoiler-free share card + PNG image card + Challenge link buttons
   const shareText = buildShareText(wonDaily);
   sharePreviewEl.textContent = shareText;
   sharePreviewEl.hidden = false;
   btnShareResult.hidden = false;
   btnShareImage.hidden = false;
+  if (btnChallengeLink) btnChallengeLink.hidden = false;
 
   gameoverDialog.showModal();
 }
@@ -1816,6 +1912,16 @@ function render(now, dt) {
     ctx.stroke();
   }
 
+  // Cyan Hold-to-Aim focus meter ring around core
+  if (aimSlowActive || aimCharge < 0.99) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, coreR + 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, aimCharge));
+    ctx.strokeStyle = aimSlowActive ? "#38BDF8" : "rgba(56, 189, 248, 0.45)";
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = "round";
+    ctx.stroke();
+  }
+
   // Core center label (combo or shield icon)
   ctx.fillStyle = getComputedStyle(document.body).getPropertyValue("--text").trim() || "#fff";
   ctx.font = `800 ${Math.round(coreRadius * 0.56)}px system-ui, sans-serif`;
@@ -1899,7 +2005,35 @@ function loop(now) {
       }
     }
 
-    if (state === "playing" && mode !== "zen") {
+    if (state === "playing") {
+      // Hold-to-Aim focus charge / drain (engages after 120ms hold)
+      if (pointerIsDown && performance.now() - pointerDownAt > 120 && aimCharge > 0.04) {
+        aimSlowActive = true;
+        aimCharge = Math.max(0, aimCharge - rawDt * 0.55);
+      } else {
+        aimSlowActive = false;
+        aimCharge = Math.min(1, aimCharge + rawDt * 0.35);
+      }
+
+      // Blitz 60s countdown
+      if (mode === "blitz") {
+        const prevSec = Math.ceil(blitzTimer);
+        blitzTimer = Math.max(0, blitzTimer - rawDt);
+        const nextSec = Math.ceil(blitzTimer);
+        if (nextSec !== prevSec) {
+          if (nextSec > 0 && nextSec <= 5) sound.playFeverTick(nextSec);
+          updateHUD();
+        }
+        if (blitzTimer <= 0) {
+          triggerGameOver(false);
+        }
+      }
+    } else {
+      aimSlowActive = false;
+      pointerIsDown = false;
+    }
+
+    if (state === "playing" && mode !== "zen" && mode !== "blitz") {
       if (maxOccupiedLayer() >= MAX_LAYERS - 1 && now - lastDangerPulseTime > 1250) {
         lastDangerPulseTime = now;
         sound.playDangerPulse();
@@ -1921,11 +2055,27 @@ function loop(now) {
 }
 
 /* === Input & UI Event Listeners === */
-// Zero-lag touch-down input
+// Tap snaps instantly; holding >120ms activates one-thumb Slow-Aim before snapping on release
 canvasWrap.addEventListener("pointerdown", (e) => {
   if (e.button !== undefined && e.button !== 0) return;
+  if (state !== "playing") return;
   e.preventDefault();
-  handleSnap();
+  sound.unlock();
+  pointerIsDown = true;
+  pointerDownAt = performance.now();
+});
+
+const releaseSnap = (e) => {
+  if (!pointerIsDown) return;
+  if (e && e.button !== undefined && e.button !== 0) return;
+  pointerIsDown = false;
+  aimSlowActive = false;
+  if (state === "playing") handleSnap();
+};
+window.addEventListener("pointerup", releaseSnap);
+window.addEventListener("pointercancel", () => {
+  pointerIsDown = false;
+  aimSlowActive = false;
 });
 
 window.addEventListener("keydown", (e) => {
@@ -1937,10 +2087,13 @@ window.addEventListener("keydown", (e) => {
 
 function setActiveMode(nextMode) {
   if (mode === nextMode) return;
+  challengeSeed = "";
+  challengeTarget = 0;
   const buttons = [
     [modeEndlessBtn, "endless"],
     [modeDailyBtn, "daily"],
     [modeWeeklyBtn, "weekly"],
+    [modeBlitzBtn, "blitz"],
     [modeZenBtn, "zen"]
   ];
   for (const [btn, key] of buttons) {
@@ -1952,12 +2105,14 @@ function setActiveMode(nextMode) {
   sound.playUiClick();
   if (nextMode === "daily") showToast(`📅 Daily Ring #${getTodayKey()}`);
   if (nextMode === "weekly") showToast(`🏆 Weekly Challenge ${getWeekKey()} — 50 Rings!`);
+  if (nextMode === "blitz") showToast("⏱ Blitz 60s — Cascades add +2s!");
   if (nextMode === "zen") showToast("🌿 Zen Mode — No Danger Line");
 }
 
 modeEndlessBtn.addEventListener("click", () => setActiveMode("endless"));
 modeDailyBtn.addEventListener("click", () => setActiveMode("daily"));
 modeWeeklyBtn.addEventListener("click", () => setActiveMode("weekly"));
+modeBlitzBtn.addEventListener("click", () => setActiveMode("blitz"));
 modeZenBtn.addEventListener("click", () => setActiveMode("zen"));
 
 btnShapes.addEventListener("click", () => {
@@ -2287,6 +2442,7 @@ function restoreSavedRun() {
       [modeEndlessBtn, "endless"],
       [modeDailyBtn, "daily"],
       [modeWeeklyBtn, "weekly"],
+      [modeBlitzBtn, "blitz"],
       [modeZenBtn, "zen"]
     ];
     for (const [btn, key] of modeButtons) {
@@ -2310,6 +2466,70 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) saveCurrentRun();
 });
 window.addEventListener("pagehide", saveCurrentRun);
+
+/* === Friend Challenge Link Share === */
+if (btnChallengeLink) {
+  btnChallengeLink.addEventListener("click", async () => {
+    const seed = challengeSeed || `${getTodayKey()}-${ringsSnapped}-${score}`;
+    const url = `https://micmuz.github.io/snap-ring/?challenge=${encodeURIComponent(seed)}&score=${score}`;
+    const text = `Can you beat my SNAP RING score of ${score.toLocaleString()}? ${url}`;
+    const capShare = window.Capacitor?.Plugins?.Share;
+    if (capShare) {
+      try {
+        await capShare.share({ title: "SNAP RING Challenge", text, url });
+        return;
+      } catch {
+        // Fallback to clipboard
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast("🔗 Challenge link copied!");
+    } catch {
+      showToast("Share link ready!");
+    }
+  });
+}
+
+/* === Left-Handed Layout & High-Contrast Accessibility Toggles === */
+const btnLefthand = document.getElementById("btn-lefthand");
+const btnContrast = document.getElementById("btn-contrast");
+let leftHanded = localStorage.getItem("snapring_lefthand") === "1";
+let highContrast = localStorage.getItem("snapring_contrast") === "1";
+
+function syncAccessibilityUi() {
+  document.body.classList.toggle("left-handed", leftHanded);
+  document.body.classList.toggle("high-contrast", highContrast);
+  if (btnLefthand) {
+    btnLefthand.classList.toggle("active", leftHanded);
+    btnLefthand.setAttribute("aria-pressed", String(leftHanded));
+    btnLefthand.textContent = leftHanded ? "ON" : "OFF";
+  }
+  if (btnContrast) {
+    btnContrast.classList.toggle("active", highContrast);
+    btnContrast.setAttribute("aria-pressed", String(highContrast));
+    btnContrast.textContent = highContrast ? "ON" : "OFF";
+  }
+}
+syncAccessibilityUi();
+if (btnLefthand) {
+  btnLefthand.addEventListener("click", () => {
+    leftHanded = !leftHanded;
+    localStorage.setItem("snapring_lefthand", leftHanded ? "1" : "0");
+    syncAccessibilityUi();
+    sound.playUiClick();
+    showToast(leftHanded ? "✋ Left-handed layout ON" : "✋ Left-handed layout OFF");
+  });
+}
+if (btnContrast) {
+  btnContrast.addEventListener("click", () => {
+    highContrast = !highContrast;
+    localStorage.setItem("snapring_contrast", highContrast ? "1" : "0");
+    syncAccessibilityUi();
+    sound.playUiClick();
+    showToast(highContrast ? "◐ High contrast ON" : "◐ High contrast OFF");
+  });
+}
 
 /* === Android Hardware Back Button (@capacitor/app) === */
 let lastBackPress = 0;
@@ -2346,9 +2566,17 @@ if (capApp && typeof capApp.addListener === "function") {
 
 window.addEventListener("resize", resizeCanvas);
 
-// Boot immediately into gameplay (resumes mid-run save if present)
+// Boot immediately into gameplay (supports ?challenge=SEED&score=TARGET or resumes mid-run save)
 resizeCanvas();
-if (!restoreSavedRun()) {
+const params = new URLSearchParams(window.location.search);
+const urlChallenge = params.get("challenge");
+const urlScore = Number(params.get("score") || 0);
+if (urlChallenge) {
+  challengeSeed = urlChallenge.slice(0, 40);
+  challengeTarget = Number.isFinite(urlScore) && urlScore > 0 ? Math.floor(urlScore) : 0;
+  resetGame("endless");
+  showMilestoneBanner("🔗", "FRIEND CHALLENGE", challengeTarget > 0 ? `Beat ${challengeTarget.toLocaleString()} pts!` : "Same exact ring sequence!");
+} else if (!restoreSavedRun()) {
   resetGame("endless");
 }
 requestAnimationFrame(loop);

@@ -31,6 +31,7 @@
           <button type="button" class="pill active" id="mode-endless" aria-pressed="true">Endless</button>
           <button type="button" class="pill" id="mode-daily" aria-pressed="false">Daily</button>
           <button type="button" class="pill" id="mode-weekly" aria-pressed="false">Weekly</button>
+          <button type="button" class="pill" id="mode-blitz" aria-pressed="false">Blitz</button>
           <button type="button" class="pill" id="mode-zen" aria-pressed="false">Zen</button>
         </div>
         <button type="button" class="icon-btn" id="btn-leaderboard" aria-label="Open leaderboard" title="Leaderboard">🏆</button>
@@ -129,6 +130,9 @@
           <button type="button" class="secondary-btn" id="btn-share-image" hidden>
             🖼️ Share Card
           </button>
+          <button type="button" class="secondary-btn" id="btn-challenge-link" hidden>
+            🔗 Challenge
+          </button>
         </div>
         <button type="button" class="primary-btn" id="btn-play-again" autofocus>
           Play Again
@@ -205,6 +209,16 @@
           <span>Daily Streak Reminder</span>
           <button type="button" class="ghost-btn" id="btn-reminder" aria-pressed="false">OFF</button>
         </div>
+
+        <div class="slider-row">
+          <span>Left-Handed Layout</span>
+          <button type="button" class="ghost-btn" id="btn-lefthand" aria-pressed="false">OFF</button>
+        </div>
+
+        <div class="slider-row">
+          <span>High Contrast</span>
+          <button type="button" class="ghost-btn" id="btn-contrast" aria-pressed="false">OFF</button>
+        </div>
       </div>
 
       <div class="settings-section">
@@ -213,6 +227,15 @@
       </div>
     </div>
   </dialog>
+
+  <!-- Animated Milestone / Achievement Slide-In Banner -->
+  <div class="milestone-banner" id="milestone-banner" role="status" aria-live="polite">
+    <span class="milestone-banner-icon" id="milestone-banner-icon">🎖️</span>
+    <span class="milestone-banner-body">
+      <strong id="milestone-banner-title">Unlocked!</strong>
+      <span id="milestone-banner-desc"></span>
+    </span>
+  </div>
 
   <!-- Non-blocking Toast Feedback -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
