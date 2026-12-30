@@ -2,6 +2,12 @@
 
 All notable changes to **SNAP RING** are documented here. Every `.1` release ships a concrete feature or platform upgrade.
 
+## [5.4.1] — 2026-12-31
+- **Danger Line Raised to 9 Layers (`MAX_LAYERS = 9`):**
+  - Increased board capacity from `7` to `9` stacked layers before Game Over (warning glow triggers at layer `8`).
+  - Scaled PNG score card ring width dynamically (`Math.floor(136 / MAX_LAYERS)`) so all 9 rings frame cleanly.
+  - Synced `package.json`, `build.gradle` (`versionCode 14`), `sw.js` (`snap-ring-v28`), and `exportSave()` to **`5.4.1`**.
+
 ## [5.4.0] — 2026-12-31
 - **Full-Codebase Audit Fixes (All 7 Remaining Edge Cases Resolved):**
   - Started studio WAV ambient stems on first user tap inside `SoundEngine.unlock()` (`audio.js`) for reliable mobile/Android WebView autoplay unlock.

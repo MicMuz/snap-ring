@@ -19,7 +19,7 @@ import { SPEED_PRESETS, getDailyQuests, getLevelFromXp } from "./progression.js"
    ========================================================= */
 
 const SECTOR_ANGLE = (Math.PI * 2) / SECTORS;
-const MAX_LAYERS = 7; // Danger line at layer 7
+const MAX_LAYERS = 9; // Danger line at layer 9
 const DAILY_TOTAL_RINGS = 25;
 const WEEKLY_TOTAL_RINGS = 50;
 const BLITZ_SECONDS = 60;
@@ -1938,7 +1938,7 @@ async function shareScoreCardImage() {
   const snapCx = 300;
   const snapCy = 325;
   const snapCore = 30;
-  const snapW = 19;
+  const snapW = Math.floor(136 / MAX_LAYERS);
   octx.strokeStyle = theme.gridLine;
   octx.lineWidth = 1.5;
   for (let l = 1; l <= MAX_LAYERS; l++) {
@@ -3354,7 +3354,7 @@ const importSaveInput = document.getElementById("import-save-input");
 
 if (btnExportSave) {
   btnExportSave.addEventListener("click", () => {
-    const dump = { app: "snap-ring", version: "5.4.0", exportedAt: new Date().toISOString(), data: {} };
+    const dump = { app: "snap-ring", version: "5.4.1", exportedAt: new Date().toISOString(), data: {} };
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (k && k.startsWith("snapring_")) dump.data[k] = localStorage.getItem(k);
