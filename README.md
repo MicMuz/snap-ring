@@ -9,8 +9,11 @@ A one-tap, zero-text, portrait-mode concentric ring cascade puzzle prototype des
 
 ## Features
 - **One-Thumb Portrait UX** — Instant 3-second clarity, zero-lag touch-down input, and 0.3s retry.
-- **Endless Mode** — Escalating color tiers + 6 passive micro-roguelike perks unlocked every 10 rings.
+- **Locked Segments (`🔒`)** — Armored arcs that shatter on their first match and pop on the next (or instantly with the *Shatter Master* perk).
+- **Golden Speed Zones (`2×`)** — Periodic overdrive sectors that accelerate the spinning ring and double turn points when snapped on target.
+- **Endless Mode** — Escalating color tiers + 7 passive micro-roguelike perks unlocked every 10 rings.
 - **Daily Ring Mode** — Deterministic 25-ring daily seed with 1-tap spoiler-free emoji share cards.
+- **Offline-First Leaderboard (`🏆`)** — Persistent local high scores ranked against seeded Endless & Daily rivals with custom player tags.
 - **3 Switchable Themes** — *Midnight Neon*, *Zen Wood*, and *Solar Paper*.
 - **Zero Dependencies & Offline-First** — Pure HTML5 Canvas, modern CSS, and synthesized Web Audio API.
 

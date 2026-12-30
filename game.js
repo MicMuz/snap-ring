@@ -78,6 +78,12 @@ const PERK_POOL = [
     icon: "🧲",
     name: "Twin Harmony",
     desc: "Incoming rings form cleaner matching color pairs."
+  },
+  {
+    id: "shatter",
+    icon: "🔓",
+    name: "Shatter Master",
+    desc: "Locked segments break & pop instantly on first match."
   }
 ];
 
@@ -128,6 +134,15 @@ const modeDailyBtn = document.getElementById("mode-daily");
 const btnTheme = document.getElementById("btn-theme");
 const btnSound = document.getElementById("btn-sound");
 const btnRestart = document.getElementById("btn-restart");
+const btnLeaderboard = document.getElementById("btn-leaderboard");
+
+const leaderboardDialog = document.getElementById("leaderboard-dialog");
+const btnCloseLb = document.getElementById("btn-close-lb");
+const lbTabEndless = document.getElementById("lb-tab-endless");
+const lbTabDaily = document.getElementById("lb-tab-daily");
+const playerNameInput = document.getElementById("player-name-input");
+const lbListEl = document.getElementById("lb-list");
+const lbFooterNote = document.getElementById("lb-footer-note");
 
 const perkDialog = document.getElementById("perk-dialog");
 const perkChoicesEl = document.getElementById("perk-choices");
@@ -166,6 +181,13 @@ let hasTappedOnce = false;
 let activePerks = new Set();
 let shieldAvailable = false;
 let dailyEmojiHistory = [];
+
+// New ring mechanics state
+let speedZoneSector = -1; // -1 = none, 0..5 = active golden 2x speed sector
+let zoneBoostActive = false; // 2x score multiplier for current turn
+let lbViewMode = "endless";
+let playerName = (localStorage.getItem("snapring_player_name") || "YOU").slice(0, 12);
+playerNameInput.value = playerName;
 
 // Visual Juice
 let particles = [];
@@ -255,12 +277,37 @@ function generateRingColors(isFirstOnboarding = false) {
 
 function spawnIncoming(isFirst = false) {
   const dir = ringsSnapped % 2 === 0 ? 1 : -1;
+  const colors = generateRingColors(isFirst);
+  const locks = new Array(SECTORS).fill(false);
+
+  // Locked segments: start appearing from Ring 5+ (1-2 armored arcs)
+  if (!isFirst && ringsSnapped >= 4 && ringsSnapped % 2 === 0) {
+    const lockCount = ringsSnapped >= 14 ? 2 : 1;
+    for (let k = 0; k < lockCount; k++) {
+      const slot = Math.floor(rng() * SECTORS);
+      if (colors[slot] !== WILD) locks[slot] = true;
+    }
+  }
+
+  // Speed Zone: golden 2x overdrive sector every 3rd ring starting Ring 3+
+  if (!isFirst && ringsSnapped >= 2 && (ringsSnapped + 1) % 3 === 0) {
+    speedZoneSector = Math.floor(rng() * SECTORS);
+  } else {
+    speedZoneSector = -1;
+  }
+
   incoming = {
-    colors: generateRingColors(isFirst),
+    colors,
+    locks,
     angle: isFirst ? SECTOR_ANGLE * 1.5 : rng() * Math.PI * 2,
     omega: getSpinSpeed() * dir,
     radiusLayer: MAX_LAYERS + 1.15
   };
+}
+
+function getPointerSector(angle) {
+  const pointerAngle = (((angle + SECTOR_ANGLE / 2) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+  return Math.floor(pointerAngle / SECTOR_ANGLE) % SECTORS;
 }
 
 function maxOccupiedLayer() {
@@ -315,6 +362,8 @@ function resetGame(newMode = mode) {
   activePerks = new Set();
   shieldAvailable = false;
   dailyEmojiHistory = [];
+  speedZoneSector = -1;
+  zoneBoostActive = false;
   particles = [];
   floaters = [];
   state = "playing";
@@ -323,7 +372,7 @@ function resetGame(newMode = mode) {
   // Seed initial starter layer so player immediately sees what to match!
   const starter = [0, 0, 1, 1, 2, 2];
   for (let s = 0; s < SECTORS; s++) {
-    board[s].push({ color: starter[s], curLayer: 0, scale: 1, flash: 0 });
+    board[s].push({ color: starter[s], locked: false, curLayer: 0, scale: 1, flash: 0 });
   }
 
   if (!hasTappedOnce) {
@@ -346,6 +395,15 @@ function handleSnap() {
     tapHint.classList.add("hidden");
   }
 
+  // Check if snapped inside the Golden Speed Zone!
+  zoneBoostActive =
+    speedZoneSector !== -1 && getPointerSector(incoming.angle) === speedZoneSector;
+  if (zoneBoostActive) {
+    sound.playZoneBoost();
+    spawnFloater(cx, cy - coreRadius - 56, "⚡ SPEED ZONE 2×!", "#FFD166", 20);
+    corePulse = 0.8;
+  }
+
   // Normalize angle to nearest sector offset
   const norm = ((incoming.angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
   const sectorShift = Math.round(norm / SECTOR_ANGLE) % SECTORS;
@@ -356,6 +414,7 @@ function handleSnap() {
     const col = board[targetSector];
     col.push({
       color: incoming.colors[i],
+      locked: Boolean(incoming.locks && incoming.locks[i]),
       curLayer: incoming.radiusLayer,
       scale: 1,
       flash: 0.45
@@ -463,20 +522,37 @@ function checkMatchesAndCascade() {
     if (currentCascade > maxCascade) maxCascade = currentCascade;
 
     const toRemove = new Set();
+    const toUnlock = new Set();
     let totalPopped = 0;
+    let totalUnlocked = 0;
     const theme = currentTheme();
+    const instantShatter = activePerks.has("shatter");
 
     for (const cluster of clusters) {
       const colHex = theme.colors[cluster.color] || "#FFFFFF";
       for (const [s, l] of cluster.cells) {
         const k = `${s},${l}`;
-        if (!toRemove.has(k)) {
+        const cell = board[s][l];
+        if (cell.locked && !instantShatter) {
+          if (!toUnlock.has(k)) {
+            toUnlock.add(k);
+            cell.locked = false;
+            cell.flash = 0.85;
+            totalUnlocked += 1;
+            const pos = cellCenter(s, l);
+            spawnParticles(pos.x, pos.y, "#E2E8F0", 10);
+          }
+        } else if (!toRemove.has(k)) {
           toRemove.add(k);
           totalPopped += 1;
           const pos = cellCenter(s, l);
           spawnParticles(pos.x, pos.y, colHex, 8);
         }
       }
+    }
+
+    if (totalUnlocked > 0) {
+      sound.playLockCrack();
     }
 
     // Track emoji for Daily Share Card
@@ -496,7 +572,7 @@ function checkMatchesAndCascade() {
       if (top > 0) {
         for (let s = 0; s < SECTORS; s++) {
           if (board[s].length === top) {
-            const popped = board[s].pop();
+            board[s].pop();
             const pos = cellCenter(s, top - 1);
             spawnParticles(pos.x, pos.y, "#FFD166", 12);
             totalPopped += 1;
@@ -506,26 +582,30 @@ function checkMatchesAndCascade() {
       }
     }
 
-    // Score calculation
+    // Score calculation (including Speed Zone 2x + unlock bonus)
     const perkMult = activePerks.has("surge") && currentCascade >= 2 ? 1.5 : 1;
-    const gained = Math.round(totalPopped * 25 * currentCascade * perkMult);
+    const zoneMult = zoneBoostActive ? 2 : 1;
+    const gained = Math.round((totalPopped * 25 + totalUnlocked * 40) * currentCascade * perkMult * zoneMult);
     score += gained;
     saveBest();
 
     // Juice: audio, hit-stop, screen shake, floater
-    sound.playPop(currentCascade - 1, totalPopped);
+    if (totalPopped > 0) sound.playPop(currentCascade - 1, totalPopped);
     corePulse = 1;
     hitStopUntil = performance.now() + (currentCascade >= 2 ? 42 : 24);
     shakeTime = 0.14 + Math.min(currentCascade * 0.04, 0.18);
     shakeMag = 3 + Math.min(currentCascade * 2.5, 11);
 
+    const zoneTag = zoneBoostActive ? " ⚡2×" : "";
     const label =
-      currentCascade >= 4
-        ? `${currentCascade}× MEGA! +${gained}`
-        : currentCascade >= 2
-          ? `${currentCascade}× CASCADE! +${gained}`
-          : `+${gained}`;
-    spawnFloater(cx, cy - 10, label, currentCascade >= 2 ? "#FFD166" : "#FFFFFF", currentCascade >= 2 ? 22 : 17);
+      totalPopped === 0 && totalUnlocked > 0
+        ? `🔓 UNLOCKED! +${gained}`
+        : currentCascade >= 4
+          ? `${currentCascade}× MEGA! +${gained}${zoneTag}`
+          : currentCascade >= 2
+            ? `${currentCascade}× CASCADE! +${gained}${zoneTag}`
+            : `+${gained}${zoneTag}`;
+    spawnFloater(cx, cy - 10, label, currentCascade >= 2 || zoneBoostActive ? "#FFD166" : "#FFFFFF", currentCascade >= 2 ? 22 : 17);
 
     // Core Clear Bonus!
     if (maxOccupiedLayer() === 0) {
@@ -536,6 +616,13 @@ function checkMatchesAndCascade() {
       for (let i = 0; i < 36; i++) {
         spawnParticles(cx, cy, theme.colors[i % theme.colors.length], 1);
       }
+    }
+
+    // If only locks cracked (nothing popped), don't loop endlessly—settle turn!
+    if (totalPopped === 0) {
+      animTimer = 0.16;
+      pendingStep = finishTurn;
+      return;
     }
 
     updateHUD();
@@ -662,13 +749,109 @@ function buildShareText(wonDaily) {
   return `${header}\n${emojis}\nScore: ${score.toLocaleString()} | Max: ${maxCascade}×\n${status}`;
 }
 
+/* === Leaderboard (Offline-First Personal + Weekly Rivals) === */
+const RIVAL_NAMES = ["KAI_99", "NOVA", "PIXELFOX", "ZED_TAP", "LUNA", "ORBITER", "MINTY", "BLITZ"];
+
+function getRivals(targetMode) {
+  const seedKey = targetMode === "daily" ? `DAILY-RIVALS-${getTodayKey()}` : "ENDLESS-RIVALS-W1";
+  const r = mulberry32(hashString(seedKey));
+  const baseScores =
+    targetMode === "daily"
+      ? [6400, 5100, 4200, 3300, 2450, 1750, 1100]
+      : [12500, 9200, 6800, 4900, 3200, 1900, 950];
+
+  return baseScores.map((base, idx) => {
+    const jitter = Math.round((r() - 0.5) * 450);
+    return {
+      name: RIVAL_NAMES[idx % RIVAL_NAMES.length],
+      score: Math.max(300, base + jitter),
+      combo: Math.min(8, Math.max(2, Math.round(6 - idx * 0.6 + r()))),
+      rings: targetMode === "daily" ? DAILY_TOTAL_RINGS : Math.max(8, Math.round(42 - idx * 5)),
+      isYou: false
+    };
+  });
+}
+
+function getLbStorageKey(targetMode) {
+  return targetMode === "daily" ? `snapring_lb_daily_${getTodayKey()}` : "snapring_lb_endless";
+}
+
+function loadPersonalRuns(targetMode) {
+  try {
+    const raw = localStorage.getItem(getLbStorageKey(targetMode));
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function recordRunToLeaderboard(targetMode, runScore, runCombo, runRings) {
+  if (runScore <= 0) return null;
+  const runs = loadPersonalRuns(targetMode);
+  const entry = {
+    name: playerName || "YOU",
+    score: runScore,
+    combo: runCombo,
+    rings: runRings,
+    isYou: true,
+    ts: Date.now()
+  };
+  runs.push(entry);
+  runs.sort((a, b) => b.score - a.score);
+  const trimmed = runs.slice(0, 5);
+  localStorage.setItem(getLbStorageKey(targetMode), JSON.stringify(trimmed));
+
+  const combined = getCombinedLeaderboard(targetMode);
+  const rankIdx = combined.findIndex((x) => x.ts === entry.ts);
+  return rankIdx >= 0 ? rankIdx + 1 : null;
+}
+
+function getCombinedLeaderboard(targetMode) {
+  const personal = loadPersonalRuns(targetMode).map((x) => ({ ...x, name: playerName || x.name, isYou: true }));
+  const rivals = getRivals(targetMode);
+  return [...personal, ...rivals].sort((a, b) => b.score - a.score).slice(0, 10);
+}
+
+function renderLeaderboard(targetMode = lbViewMode) {
+  lbViewMode = targetMode;
+  lbTabEndless.classList.toggle("active", targetMode === "endless");
+  lbTabEndless.setAttribute("aria-pressed", String(targetMode === "endless"));
+  lbTabDaily.classList.toggle("active", targetMode === "daily");
+  lbTabDaily.setAttribute("aria-pressed", String(targetMode === "daily"));
+
+  const rows = getCombinedLeaderboard(targetMode);
+  lbListEl.innerHTML = "";
+
+  rows.forEach((row, idx) => {
+    const li = document.createElement("li");
+    const rank = idx + 1;
+    li.className = `lb-row${row.isYou ? " is-you" : ""}${rank <= 3 ? ` top-${rank}` : ""}`;
+    const medal = rank === 1 ? "🥇" : rank === 2 ? "🥈" : rank === 3 ? "🥉" : `#${rank}`;
+    li.innerHTML = `
+      <span class="lb-rank">${medal}</span>
+      <span class="lb-name">${row.name}${row.isYou ? " ★" : ""}</span>
+      <span class="lb-meta">${row.combo}× • R${row.rings}</span>
+      <span class="lb-score">${row.score.toLocaleString()}</span>
+    `;
+    lbListEl.appendChild(li);
+  });
+
+  lbFooterNote.textContent =
+    targetMode === "daily"
+      ? `Daily Ring #${getTodayKey()} • Saved locally`
+      : "Weekly Rivals & Personal Bests • Offline-ready";
+}
+
 function triggerGameOver(wonDaily = false) {
   state = "gameover";
   if (!wonDaily) sound.playGameOver();
 
+  const rank = recordRunToLeaderboard(mode, score, maxCascade, ringsSnapped);
+  const rankNote = rank ? ` • RANK #${rank}` : "";
+
   gameoverEyebrow.textContent = wonDaily
-    ? "DAILY RING CLEARED!"
-    : "DANGER LINE REACHED";
+    ? `DAILY RING CLEARED!${rankNote}`
+    : `DANGER LINE REACHED${rankNote}`;
   gameoverTitle.textContent = wonDaily ? "You Beat Today's Ring!" : "So Close!";
 
   finalScoreEl.textContent = score.toLocaleString();
@@ -704,7 +887,7 @@ function resizeCanvas() {
   ringWidth = (maxRadius - coreRadius) / (MAX_LAYERS + 1.45);
 }
 
-function drawArcSegment(sector, layer, colorIdx, scale = 1, flash = 0, angleOffset = 0, alpha = 1) {
+function drawArcSegment(sector, layer, colorIdx, scale = 1, flash = 0, angleOffset = 0, alpha = 1, locked = false) {
   const theme = currentTheme();
   const gapAngle = 0.045;
   const startA = sector * SECTOR_ANGLE - Math.PI / 2 + angleOffset + gapAngle / 2;
@@ -733,6 +916,26 @@ function drawArcSegment(sector, layer, colorIdx, scale = 1, flash = 0, angleOffs
   }
 
   ctx.fill();
+
+  // Locked armored sheen + crisp padlock glyph
+  if (locked) {
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+
+    const midA = (startA + endA) / 2;
+    const midR = (innerR + outerR) / 2;
+    ctx.fillStyle = "rgba(11, 15, 26, 0.72)";
+    ctx.beginPath();
+    ctx.arc(cx + Math.cos(midA) * midR, cy + Math.sin(midA) * midR, Math.max(6, ringWidth * 0.34), 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = `700 ${Math.max(9, Math.round(ringWidth * 0.46))}px system-ui, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("🔒", cx + Math.cos(midA) * midR, cy + Math.sin(midA) * midR + 0.5);
+  }
 
   if (flash > 0.01) {
     ctx.fillStyle = `rgba(255, 255, 255, ${flash})`;
@@ -788,6 +991,37 @@ function render(now, dt) {
   ctx.stroke();
   ctx.restore();
 
+  // Golden Speed Zone (2x overdrive sector beam + outer arc)
+  const pointerInZone =
+    incoming && speedZoneSector !== -1 && getPointerSector(incoming.angle) === speedZoneSector;
+
+  if (speedZoneSector !== -1) {
+    const zs = speedZoneSector * SECTOR_ANGLE - Math.PI / 2;
+    const ze = zs + SECTOR_ANGLE;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, dangerR + ringWidth * 0.9, zs, ze);
+    ctx.closePath();
+    ctx.fillStyle = pointerInZone ? "rgba(255, 209, 102, 0.22)" : "rgba(255, 209, 102, 0.09)";
+    ctx.fill();
+
+    ctx.strokeStyle = "#FFD166";
+    ctx.lineWidth = pointerInZone ? 5 : 3;
+    ctx.beginPath();
+    ctx.arc(cx, cy, dangerR + 4, zs + 0.03, ze - 0.03);
+    ctx.stroke();
+
+    const midA = (zs + ze) / 2;
+    const labelR = dangerR - ringWidth * 0.55;
+    ctx.fillStyle = "#FFD166";
+    ctx.font = `800 ${Math.max(10, Math.round(ringWidth * 0.52))}px system-ui, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("2×", cx + Math.cos(midA) * labelR, cy + Math.sin(midA) * labelR);
+    ctx.restore();
+  }
+
   // Draw stacked board segments (smooth spring interpolation)
   for (let s = 0; s < SECTORS; s++) {
     const col = board[s];
@@ -795,17 +1029,33 @@ function render(now, dt) {
       const cell = col[l];
       cell.curLayer += (l - cell.curLayer) * Math.min(1, dt * 22);
       if (cell.flash > 0) cell.flash = Math.max(0, cell.flash - dt * 3.5);
-      drawArcSegment(s, cell.curLayer, cell.color, cell.scale, cell.flash, 0, 1);
+      drawArcSegment(s, cell.curLayer, cell.color, cell.scale, cell.flash, 0, 1, cell.locked);
     }
   }
 
-  // Draw spinning incoming outer ring
+  // Draw spinning incoming outer ring (accelerates 1.45x inside Speed Zone)
   if (incoming) {
     if (state === "playing") {
-      incoming.angle += incoming.omega * dt;
+      const zoneAccel = pointerInZone ? 1.45 : 1;
+      incoming.angle += incoming.omega * zoneAccel * dt;
     }
     for (let i = 0; i < SECTORS; i++) {
-      drawArcSegment(i, incoming.radiusLayer, incoming.colors[i], 0.92, 0.08, incoming.angle, 0.96);
+      const isLocked = Boolean(incoming.locks && incoming.locks[i]);
+      drawArcSegment(i, incoming.radiusLayer, incoming.colors[i], 0.92, pointerInZone ? 0.22 : 0.08, incoming.angle, 0.96, isLocked);
+    }
+
+    // Glowing Speed Zone pointer marker on sector 0 when Speed Zone is active
+    if (speedZoneSector !== -1) {
+      const pAngle = incoming.angle + SECTOR_ANGLE / 2 - Math.PI / 2;
+      const pRadius = coreRadius + (incoming.radiusLayer + 0.5) * ringWidth;
+      ctx.save();
+      ctx.fillStyle = pointerInZone ? "#FFD166" : "#FFFFFF";
+      ctx.shadowColor = pointerInZone ? "#FFD166" : "#FFFFFF";
+      ctx.shadowBlur = pointerInZone ? 14 : 8;
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(pAngle) * pRadius, cy + Math.sin(pAngle) * pRadius, pointerInZone ? 6 : 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
   }
 
@@ -950,6 +1200,38 @@ btnSound.addEventListener("click", () => {
 
 btnRestart.addEventListener("click", () => resetGame(mode));
 
+btnLeaderboard.addEventListener("click", () => {
+  renderLeaderboard(mode);
+  leaderboardDialog.showModal();
+});
+
+btnCloseLb.addEventListener("click", () => leaderboardDialog.close("close"));
+
+lbTabEndless.addEventListener("click", () => renderLeaderboard("endless"));
+lbTabDaily.addEventListener("click", () => renderLeaderboard("daily"));
+
+playerNameInput.addEventListener("input", () => {
+  const cleaned = playerNameInput.value.trim().toUpperCase().slice(0, 12);
+  playerName = cleaned || "YOU";
+  localStorage.setItem("snapring_player_name", playerName);
+  renderLeaderboard(lbViewMode);
+});
+
+// Fallback light-dismiss for browsers without native dialog closedby="any"
+if (!("closedBy" in HTMLDialogElement.prototype)) {
+  const outside = (e, dlg) => {
+    const r = dlg.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  let pressedOutside = false;
+  leaderboardDialog.addEventListener("pointerdown", (e) => {
+    pressedOutside = outside(e, leaderboardDialog);
+  });
+  leaderboardDialog.addEventListener("pointerup", (e) => {
+    if (pressedOutside && outside(e, leaderboardDialog)) leaderboardDialog.close();
+  });
+}
+
 btnRerollPerk.addEventListener("click", () => {
   sound.playSnap();
   populatePerkChoices();
@@ -983,7 +1265,7 @@ btnPlayAgain.addEventListener("click", () => {
 });
 
 // Reset dialog returnValue per Modern Web Guidance
-for (const dlg of [perkDialog, gameoverDialog]) {
+for (const dlg of [perkDialog, gameoverDialog, leaderboardDialog]) {
   dlg.addEventListener("close", () => {
     dlg.returnValue = "";
   });

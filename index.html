@@ -27,6 +27,7 @@
           <button type="button" class="pill active" id="mode-endless" aria-pressed="true">Endless</button>
           <button type="button" class="pill" id="mode-daily" aria-pressed="false">Daily</button>
         </div>
+        <button type="button" class="icon-btn" id="btn-leaderboard" aria-label="Open leaderboard" title="Leaderboard">🏆</button>
         <button type="button" class="icon-btn" id="btn-theme" aria-label="Switch theme" title="Switch Theme">🎨</button>
         <button type="button" class="icon-btn" id="btn-sound" aria-label="Toggle sound" aria-pressed="true" title="Toggle Sound">🔊</button>
       </div>
@@ -111,6 +112,33 @@
           Play Again
         </button>
       </div>
+    </div>
+  </dialog>
+
+  <!-- Native Modal Dialog: Leaderboard -->
+  <dialog id="leaderboard-dialog" aria-labelledby="leaderboard-title" closedby="any">
+    <div class="dialog-card">
+      <div class="dialog-head">
+        <div>
+          <span class="eyebrow">RANKINGS</span>
+          <h1 id="leaderboard-title">Leaderboard</h1>
+        </div>
+        <button type="button" class="icon-btn" id="btn-close-lb" aria-label="Close leaderboard">✕</button>
+      </div>
+
+      <div class="lb-controls">
+        <div class="mode-pills" role="group" aria-label="Leaderboard mode">
+          <button type="button" class="pill active" id="lb-tab-endless" aria-pressed="true">Endless</button>
+          <button type="button" class="pill" id="lb-tab-daily" aria-pressed="false">Daily</button>
+        </div>
+        <label class="name-input-wrap">
+          <span class="sr-only">Player name</span>
+          <input type="text" id="player-name-input" maxlength="12" placeholder="Your tag" value="YOU">
+        </label>
+      </div>
+
+      <ol class="lb-list" id="lb-list"></ol>
+      <p class="dialog-sub" id="lb-footer-note">Beat rivals offline • Saved locally on device</p>
     </div>
   </dialog>
 
