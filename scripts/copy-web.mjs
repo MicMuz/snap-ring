@@ -7,6 +7,8 @@ const files = [
   "index.html",
   "style.css",
   "game-core.js",
+  "puzzles.js",
+  "replay-recorder.js",
   "game.js",
   "audio.js",
   "ads-bridge.js",

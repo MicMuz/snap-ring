@@ -2,6 +2,7 @@
   "name": "snap-ring",
   "version": "1.0.0",
   "description": "SNAP RING — One-Tap Concentric Ring Cascade Puzzle for Android & Web",
+  "type": "module",
   "private": true,
   "scripts": {
     "test": "node --test tests/game-core.test.mjs",

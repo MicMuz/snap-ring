@@ -10,6 +10,8 @@ import {
   expandBombBlast,
   collapseBoard
 } from "./game-core.js";
+import { PUZZLE_STAGES, clonePuzzleBoard } from "./puzzles.js";
+import { ReplayRecorder } from "./replay-recorder.js";
 
 /* =========================================================
    SNAP RING — Concentric One-Tap Cascade Puzzle Prototype
@@ -189,6 +191,7 @@ const modeEndlessBtn = document.getElementById("mode-endless");
 const modeDailyBtn = document.getElementById("mode-daily");
 const modeWeeklyBtn = document.getElementById("mode-weekly");
 const modeBlitzBtn = document.getElementById("mode-blitz");
+const modePuzzleBtn = document.getElementById("mode-puzzle");
 const modeZenBtn = document.getElementById("mode-zen");
 const btnTheme = document.getElementById("btn-theme");
 const btnSound = document.getElementById("btn-sound");
@@ -205,6 +208,7 @@ const lbTabDaily = document.getElementById("lb-tab-daily");
 const lbTabWeekly = document.getElementById("lb-tab-weekly");
 const lbTabMilestones = document.getElementById("lb-tab-milestones");
 const lbTabStats = document.getElementById("lb-tab-stats");
+const lbTabPuzzles = document.getElementById("lb-tab-puzzles");
 const nameInputWrap = document.getElementById("name-input-wrap");
 const streakBannerEl = document.getElementById("streak-banner");
 const streakBannerText = document.getElementById("streak-banner-text");
@@ -236,6 +240,8 @@ const btnSaveRun = document.getElementById("btn-save-run");
 const btnShareResult = document.getElementById("btn-share-result");
 const btnShareImage = document.getElementById("btn-share-image");
 const btnChallengeLink = document.getElementById("btn-challenge-link");
+const btnShareClip = document.getElementById("btn-share-clip");
+const btnReplay = document.getElementById("btn-replay");
 const btnPlayAgain = document.getElementById("btn-play-again");
 const milestoneBannerEl = document.getElementById("milestone-banner");
 const milestoneBannerIcon = document.getElementById("milestone-banner-icon");
@@ -245,8 +251,31 @@ const toastEl = document.getElementById("toast");
 
 /* === Game State === */
 let themeIdx = 0;
-let mode = "endless"; // "endless" | "daily" | "weekly" | "blitz" | "zen"
+let mode = "endless"; // "endless" | "daily" | "weekly" | "blitz" | "puzzle" | "zen"
 let rng = Math.random;
+
+// Cached CSS color (avoids calling getComputedStyle every frame in render!)
+let cachedTextColor = "#F4F7FF";
+function refreshThemeColors() {
+  cachedTextColor = getComputedStyle(document.body).getPropertyValue("--text").trim() || "#FFFFFF";
+}
+refreshThemeColors();
+
+// Replay clip recorder (.webm)
+const replay = new ReplayRecorder(canvas);
+replay.enabled = localStorage.getItem("snapring_replay") === "1";
+
+// Puzzle Stages state
+let puzzleStageIdx = 0;
+let puzzleStars = {};
+try {
+  puzzleStars = JSON.parse(localStorage.getItem("snapring_puzzle_stars") || "{}") || {};
+} catch {
+  puzzleStars = {};
+}
+function savePuzzleStars() {
+  localStorage.setItem("snapring_puzzle_stars", JSON.stringify(puzzleStars));
+}
 
 let board = []; // Array of 6 columns: board[sector] = [{ color, curLayer, scale, flash, locked, bomb }]
 let incoming = null; // { colors: [6], locks: [6], angle, omega, radiusLayer, twist, bombSector, isBoss }
@@ -524,6 +553,24 @@ function generateRingColors(isFirstOnboarding = false) {
 }
 
 function spawnIncoming(isFirst = false) {
+  if (mode === "puzzle") {
+    const stage = PUZZLE_STAGES[puzzleStageIdx] || PUZZLE_STAGES[0];
+    const def = stage.rings[ringsSnapped] || stage.rings[stage.rings.length - 1];
+    speedZoneSector = -1;
+    incoming = {
+      colors: [...def.colors],
+      locks: new Array(SECTORS).fill(false),
+      twist: def.twist || null,
+      bombSector: typeof def.bombSector === "number" ? def.bombSector : -1,
+      isBoss: false,
+      angle: SECTOR_ANGLE * 1.5,
+      omega: 0.72 * (ringsSnapped % 2 === 0 ? 1 : -1) * (def.twist === "reverse" ? -1 : 1),
+      radiusLayer: isFirst ? MAX_LAYERS + 1.15 : MAX_LAYERS + 1.9,
+      targetRadiusLayer: MAX_LAYERS + 1.15
+    };
+    return;
+  }
+
   let dir = ringsSnapped % 2 === 0 ? 1 : -1;
   const colors = generateRingColors(isFirst);
   const locks = new Array(SECTORS).fill(false);
@@ -640,6 +687,11 @@ function updateHUD() {
   } else if (mode === "blitz") {
     ringStatusEl.textContent = `⏱ ${Math.ceil(blitzTimer)}s`;
     nextPerkEl.textContent = `RING ${ringsSnapped + 1}`;
+  } else if (mode === "puzzle") {
+    const stage = PUZZLE_STAGES[puzzleStageIdx] || PUZZLE_STAGES[0];
+    const left = Math.max(0, stage.maxMoves - ringsSnapped);
+    ringStatusEl.textContent = `PUZZLE ${stage.id}/${PUZZLE_STAGES.length}`;
+    nextPerkEl.textContent = `${left} ${left === 1 ? "TAP" : "TAPS"} LEFT`;
   } else if (mode === "zen") {
     ringStatusEl.textContent = `ZEN RING ${ringsSnapped + 1}`;
     nextPerkEl.textContent = "NO FAIL ∞";
@@ -730,16 +782,22 @@ function resetGame(newMode = mode) {
   state = "playing";
   pendingStep = null;
 
-  // Seed initial starter layer so player immediately sees what to match!
-  const starter = [0, 0, 1, 1, 2, 2];
-  for (let s = 0; s < SECTORS; s++) {
-    board[s].push({ color: starter[s], locked: false, bomb: false, curLayer: 0, scale: 1, flash: 0 });
+  if (mode === "puzzle") {
+    const stage = PUZZLE_STAGES[puzzleStageIdx] || PUZZLE_STAGES[0];
+    board = clonePuzzleBoard(stage);
+  } else {
+    // Seed initial starter layer so player immediately sees what to match!
+    const starter = [0, 0, 1, 1, 2, 2];
+    for (let s = 0; s < SECTORS; s++) {
+      board[s].push({ color: starter[s], locked: false, bomb: false, curLayer: 0, scale: 1, flash: 0 });
+    }
   }
 
   if (!hasTappedOnce) {
     tapHint.classList.remove("hidden");
   }
 
+  replay.start();
   spawnIncoming(true);
   updateHUD();
 }
@@ -822,8 +880,12 @@ function cellCenter(sector, layer) {
   };
 }
 
+const MAX_PARTICLES = 140;
 function spawnParticles(x, y, color, count = 10) {
   for (let i = 0; i < count; i++) {
+    if (particles.length >= MAX_PARTICLES) {
+      particles.shift();
+    }
     const a = Math.random() * Math.PI * 2;
     const sp = 60 + Math.random() * 190;
     particles.push({
@@ -1159,6 +1221,27 @@ function finishTurn() {
     return;
   }
 
+  // Puzzle Stage victory / out-of-moves check
+  if (mode === "puzzle") {
+    const stage = PUZZLE_STAGES[puzzleStageIdx] || PUZZLE_STAGES[0];
+    if (maxOccupiedLayer() === 0) {
+      const stars = ringsSnapped <= stage.parMoves ? 3 : ringsSnapped === stage.maxMoves ? 2 : 1;
+      const prev = Number(puzzleStars[stage.id] || 0);
+      if (stars > prev) {
+        puzzleStars[stage.id] = stars;
+        savePuzzleStars();
+      }
+      sound.playHighScore();
+      showMilestoneBanner("⭐".repeat(stars), `STAGE ${stage.id} CLEARED`, `${stage.title} • ${ringsSnapped}/${stage.maxMoves} taps`);
+      triggerGameOver(true);
+      return;
+    }
+    if (ringsSnapped >= stage.maxMoves) {
+      triggerGameOver(false);
+      return;
+    }
+  }
+
   // Endless mode: Perk Picker every 10 rings (while unowned perks remain)
   if (mode === "endless" && ringsSnapped > 0 && ringsSnapped % 10 === 0 && activePerks.size < PERK_POOL.length) {
     openPerkPicker();
@@ -1345,23 +1428,62 @@ function renderLeaderboard(targetMode = lbViewMode) {
     [lbTabEndless, "endless"],
     [lbTabDaily, "daily"],
     [lbTabWeekly, "weekly"],
+    [lbTabPuzzles, "puzzles"],
     [lbTabMilestones, "milestones"],
     [lbTabStats, "stats"]
   ];
   for (const [el, key] of tabs) {
+    if (!el) continue;
     el.classList.toggle("active", targetMode === key);
     el.setAttribute("aria-pressed", String(targetMode === key));
   }
 
   const isGoals = targetMode === "milestones";
   const isStats = targetMode === "stats";
-  nameInputWrap.hidden = isGoals || isStats;
-  streakBannerEl.hidden = targetMode === "endless" || isStats;
+  const isPuzzles = targetMode === "puzzles";
+  nameInputWrap.hidden = isGoals || isStats || isPuzzles;
+  streakBannerEl.hidden = targetMode === "endless" || isStats || isPuzzles;
   streakBannerText.textContent = `🔥 ${dailyStreak.count} Day Daily Streak`;
   streakFreezeBadge.textContent = dailyStreak.freezeAvailable ? "❄️ Freeze Ready" : "❄️ Freeze Used";
 
   lbListEl.classList.toggle("stats-grid", isStats);
   lbListEl.innerHTML = "";
+
+  if (isPuzzles) {
+    let totalStars = 0;
+    PUZZLE_STAGES.forEach((stage, idx) => {
+      const earned = Math.min(3, Math.max(0, Number(puzzleStars[stage.id] || 0)));
+      totalStars += earned;
+      const starText = "★".repeat(earned) + "☆".repeat(3 - earned);
+      const li = document.createElement("li");
+      li.className = `lb-row${idx === puzzleStageIdx && mode === "puzzle" ? " is-you" : ""}`;
+      li.style.cursor = "pointer";
+      li.setAttribute("role", "button");
+      li.setAttribute("tabindex", "0");
+      li.innerHTML = `
+        <span class="lb-rank">#${stage.id}</span>
+        <span class="lb-name">${stage.title}</span>
+        <span class="lb-meta">Par ${stage.parMoves}/${stage.maxMoves}</span>
+        <span class="lb-score">${starText}</span>
+      `;
+      const launch = () => {
+        puzzleStageIdx = idx;
+        if (leaderboardDialog.open) leaderboardDialog.close("puzzle");
+        setActiveMode("puzzle", true);
+        showToast(`🧩 Stage ${stage.id}: ${stage.title}`);
+      };
+      li.addEventListener("click", launch);
+      li.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          launch();
+        }
+      });
+      lbListEl.appendChild(li);
+    });
+    lbFooterNote.textContent = `⭐ ${totalStars}/${PUZZLE_STAGES.length * 3} stars • Tap any stage to play!`;
+    return;
+  }
 
   if (isStats) {
     const items = [
@@ -1576,9 +1698,10 @@ async function shareScoreCardImage() {
 function triggerGameOver(wonDaily = false) {
   state = "gameover";
   clearSavedRun();
+  replay.stop();
   sound.setMusicState({ paused: true, fever: false, danger: false });
 
-  const rank = recordRunToLeaderboard(mode, score, maxCascade, ringsSnapped);
+  const rank = mode === "puzzle" ? null : recordRunToLeaderboard(mode, score, maxCascade, ringsSnapped);
   if (wonDaily || rank === 1) {
     sound.playHighScore();
   } else {
@@ -1594,22 +1717,39 @@ function triggerGameOver(wonDaily = false) {
   finalScoreEl.textContent = score.toLocaleString();
   finalComboEl.textContent = `${maxCascade}×`;
   finalRingsEl.textContent =
-    mode === "daily" ? `${ringsSnapped}/${DAILY_TOTAL_RINGS}` : String(ringsSnapped);
+    mode === "daily"
+      ? `${ringsSnapped}/${DAILY_TOTAL_RINGS}`
+      : mode === "puzzle"
+        ? `${ringsSnapped}/${(PUZZLE_STAGES[puzzleStageIdx] || PUZZLE_STAGES[0]).maxMoves}`
+        : String(ringsSnapped);
 
   // Show 1-time Save Run (Rewarded Video Hook) on failure
-  btnSaveRun.hidden = wonDaily || usedSave;
+  btnSaveRun.hidden = wonDaily || usedSave || mode === "puzzle";
 
   if (mode === "blitz") {
     gameoverEyebrow.textContent = `BLITZ 60s COMPLETE!${rankNote}`;
     gameoverTitle.textContent = "Time's Up!";
+  } else if (mode === "puzzle") {
+    const stage = PUZZLE_STAGES[puzzleStageIdx] || PUZZLE_STAGES[0];
+    const stars = Number(puzzleStars[stage.id] || 0);
+    gameoverEyebrow.textContent = wonDaily
+      ? `PUZZLE ${stage.id}/12 CLEARED • ${"★".repeat(stars)}${"☆".repeat(3 - stars)}`
+      : `OUT OF TAPS • PUZZLE ${stage.id}/12`;
+    gameoverTitle.textContent = wonDaily ? stage.title : "Try Again!";
+    if (wonDaily && puzzleStageIdx < PUZZLE_STAGES.length - 1) {
+      puzzleStageIdx += 1;
+    }
   }
 
-  // Show spoiler-free share card + PNG image card + Challenge link buttons
+  // Show spoiler-free share card + PNG image card + Challenge link + Replay clip buttons
   const shareText = buildShareText(wonDaily);
   sharePreviewEl.textContent = shareText;
   sharePreviewEl.hidden = false;
   btnShareResult.hidden = false;
   btnShareImage.hidden = false;
+  if (btnShareClip) {
+    btnShareClip.hidden = !(replay.hasClip() || (replay.enabled && replay.supported && replay.chunks.length > 0));
+  }
   if (btnChallengeLink) btnChallengeLink.hidden = false;
 
   gameoverDialog.showModal();
@@ -2242,7 +2382,7 @@ function render(now, dt) {
   }
 
   // Core center label (combo or shield icon)
-  ctx.fillStyle = getComputedStyle(document.body).getPropertyValue("--text").trim() || "#fff";
+  ctx.fillStyle = cachedTextColor;
   ctx.font = `800 ${Math.round(coreRadius * 0.56)}px system-ui, sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -2456,8 +2596,8 @@ window.addEventListener("keydown", (e) => {
   }
 });
 
-function setActiveMode(nextMode) {
-  if (mode === nextMode) return;
+function setActiveMode(nextMode, force = false) {
+  if (!force && mode === nextMode) return;
   challengeSeed = "";
   challengeTarget = 0;
   const buttons = [
@@ -2465,9 +2605,11 @@ function setActiveMode(nextMode) {
     [modeDailyBtn, "daily"],
     [modeWeeklyBtn, "weekly"],
     [modeBlitzBtn, "blitz"],
+    [modePuzzleBtn, "puzzle"],
     [modeZenBtn, "zen"]
   ];
   for (const [btn, key] of buttons) {
+    if (!btn) continue;
     const active = key === nextMode;
     btn.classList.toggle("active", active);
     btn.setAttribute("aria-pressed", String(active));
@@ -2477,6 +2619,10 @@ function setActiveMode(nextMode) {
   if (nextMode === "daily") showToast(`📅 Daily Ring #${getTodayKey()}`);
   if (nextMode === "weekly") showToast(`🏆 Weekly Challenge ${getWeekKey()} — 50 Rings!`);
   if (nextMode === "blitz") showToast("⏱ Blitz 60s — Cascades add +2s!");
+  if (nextMode === "puzzle") {
+    const stage = PUZZLE_STAGES[puzzleStageIdx] || PUZZLE_STAGES[0];
+    showToast(`🧩 Stage ${stage.id}: ${stage.title} — ${stage.hint}`);
+  }
   if (nextMode === "zen") showToast("🌿 Zen Mode — No Danger Line");
 }
 
@@ -2484,6 +2630,7 @@ modeEndlessBtn.addEventListener("click", () => setActiveMode("endless"));
 modeDailyBtn.addEventListener("click", () => setActiveMode("daily"));
 modeWeeklyBtn.addEventListener("click", () => setActiveMode("weekly"));
 modeBlitzBtn.addEventListener("click", () => setActiveMode("blitz"));
+if (modePuzzleBtn) modePuzzleBtn.addEventListener("click", () => setActiveMode("puzzle"));
 modeZenBtn.addEventListener("click", () => setActiveMode("zen"));
 
 btnShapes.addEventListener("click", () => {
@@ -2502,6 +2649,7 @@ btnTheme.addEventListener("click", () => {
   const nextKey = unlocked[nextPos];
   themeIdx = THEME_ORDER.indexOf(nextKey);
   document.body.dataset.theme = nextKey;
+  refreshThemeColors();
   sound.setTheme(nextKey);
   sound.playUiClick();
   const lockedCount = THEME_ORDER.length - unlocked.length;
@@ -2542,9 +2690,48 @@ btnCloseLb.addEventListener("click", () => leaderboardDialog.close("close"));
 lbTabEndless.addEventListener("click", () => renderLeaderboard("endless"));
 lbTabDaily.addEventListener("click", () => renderLeaderboard("daily"));
 lbTabWeekly.addEventListener("click", () => renderLeaderboard("weekly"));
+if (lbTabPuzzles) lbTabPuzzles.addEventListener("click", () => renderLeaderboard("puzzles"));
 lbTabMilestones.addEventListener("click", () => renderLeaderboard("milestones"));
 lbTabStats.addEventListener("click", () => renderLeaderboard("stats"));
 btnShareImage.addEventListener("click", () => shareScoreCardImage());
+
+replay.onClipReady = () => {
+  if (btnShareClip) btnShareClip.hidden = !replay.hasClip();
+};
+if (btnShareClip) {
+  btnShareClip.addEventListener("click", async () => {
+    const ok = await replay.shareOrDownload();
+    showToast(ok ? "🎥 Replay clip saved!" : "No clip recorded for this run");
+  });
+}
+if (btnReplay) {
+  const syncReplayBtn = () => {
+    if (!replay.supported) {
+      btnReplay.disabled = true;
+      btnReplay.classList.remove("active");
+      btnReplay.textContent = "N/A";
+      btnReplay.setAttribute("aria-pressed", "false");
+      return;
+    }
+    btnReplay.classList.toggle("active", replay.enabled);
+    btnReplay.setAttribute("aria-pressed", String(replay.enabled));
+    btnReplay.textContent = replay.enabled ? "ON" : "OFF";
+  };
+  syncReplayBtn();
+  btnReplay.addEventListener("click", () => {
+    if (!replay.supported) return;
+    replay.enabled = !replay.enabled;
+    localStorage.setItem("snapring_replay", replay.enabled ? "1" : "0");
+    if (replay.enabled) {
+      replay.start();
+    } else {
+      replay.stop();
+    }
+    syncReplayBtn();
+    sound.playUiClick();
+    showToast(replay.enabled ? "🎥 Replay clip recording ON" : "🎥 Replay clip recording OFF");
+  });
+}
 
 // Settings dialog: SFX & Music volume sliders + Daily Streak Core Skins
 function renderCoreSkinChoices() {
@@ -2814,9 +3001,11 @@ function restoreSavedRun() {
       [modeDailyBtn, "daily"],
       [modeWeeklyBtn, "weekly"],
       [modeBlitzBtn, "blitz"],
+      [modePuzzleBtn, "puzzle"],
       [modeZenBtn, "zen"]
     ];
     for (const [btn, key] of modeButtons) {
+      if (!btn) continue;
       const active = key === mode;
       btn.classList.toggle("active", active);
       btn.setAttribute("aria-pressed", String(active));
@@ -2834,7 +3023,10 @@ function restoreSavedRun() {
 }
 
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) saveCurrentRun();
+  if (document.hidden) {
+    saveCurrentRun();
+    replay.stop();
+  }
 });
 window.addEventListener("pagehide", saveCurrentRun);
 
@@ -2871,6 +3063,7 @@ let highContrast = localStorage.getItem("snapring_contrast") === "1";
 function syncAccessibilityUi() {
   document.body.classList.toggle("left-handed", leftHanded);
   document.body.classList.toggle("high-contrast", highContrast);
+  refreshThemeColors();
   if (btnLefthand) {
     btnLefthand.classList.toggle("active", leftHanded);
     btnLefthand.setAttribute("aria-pressed", String(leftHanded));

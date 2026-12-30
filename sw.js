@@ -1,9 +1,11 @@
-const CACHE_NAME = "snap-ring-v14";
+const CACHE_NAME = "snap-ring-v15";
 const ASSETS = [
   "./",
   "./index.html",
   "./style.css",
   "./game-core.js",
+  "./puzzles.js",
+  "./replay-recorder.js",
   "./game.js",
   "./audio.js",
   "./ads-bridge.js",

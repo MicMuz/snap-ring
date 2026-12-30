@@ -93,3 +93,29 @@ test("collapseBoard pulls outer arcs inward and triggers secondary cascade", () 
   assert.equal(clusters[0].color, 0);
   assert.equal(clusters[0].cells.length, 3);
 });
+
+import { PUZZLE_STAGES, clonePuzzleBoard } from "../puzzles.js";
+
+test("PUZZLE_STAGES defines 12 valid, self-contained puzzle boards", () => {
+  assert.equal(PUZZLE_STAGES.length, 12);
+  const ids = new Set();
+  for (const stage of PUZZLE_STAGES) {
+    assert.ok(!ids.has(stage.id), `duplicate stage id ${stage.id}`);
+    ids.add(stage.id);
+    assert.ok(stage.parMoves >= 1 && stage.parMoves <= stage.maxMoves, `stage ${stage.id} parMoves <= maxMoves`);
+    assert.ok(Array.isArray(stage.rings) && stage.rings.length >= stage.maxMoves, `stage ${stage.id} has enough rings`);
+    for (const r of stage.rings) {
+      assert.equal(r.colors.length, SECTORS);
+      for (const col of r.colors) {
+        assert.ok(col >= -1 && col <= 4, `invalid ring color ${col} in stage ${stage.id}`);
+      }
+    }
+    const cloned = clonePuzzleBoard(stage);
+    assert.equal(cloned.length, SECTORS);
+    for (let s = 0; s < SECTORS; s++) {
+      for (const cell of cloned[s]) {
+        assert.ok(cell.color >= -1 && cell.color <= 4, `invalid board color ${cell.color} in stage ${stage.id}`);
+      }
+    }
+  }
+});
