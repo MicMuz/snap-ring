@@ -430,7 +430,13 @@ class SoundEngine {
       }
     }
 
-    // Evolving melodic arpeggio / droplets (A vs B phrasing)
+    // Iter 14: Gentle Fever sidechain pump on beat-heads for grooving energy
+    if (this.musicFever && !this.musicPaused && (beatInBar === 0 || beatInBar === 2 || beatInBar === 4 || beatInBar === 6)) {
+      this.musicFilter.frequency.setValueAtTime(2200, t);
+      this.musicFilter.frequency.exponentialRampToValueAtTime(3600, t + this._stepDuration() * 1.4);
+    }
+
+    // Evolving melodic arpeggio / droplets (A vs B phrasing + Iter 15 stereo pan)
     const arpPattern = this.musicFever
       ? sectionB
         ? [2, 4, 5, 7, 5, 4, 6, 3]
@@ -455,7 +461,14 @@ class SoundEngine {
       g.gain.linearRampToValueAtTime(peak, t + 0.012);
       g.gain.exponentialRampToValueAtTime(0.0001, t + tail);
       osc.connect(g);
-      g.connect(this.musicFilter);
+      if (typeof this.ctx.createStereoPanner === "function") {
+        const pan = this.ctx.createStereoPanner();
+        pan.pan.value = (beatInBar % 2 === 0 ? -1 : 1) * (this.musicMode === "zen" ? 0.34 : 0.24);
+        g.connect(pan);
+        pan.connect(this.musicFilter);
+      } else {
+        g.connect(this.musicFilter);
+      }
       if (this.shimmerSend && (this.musicMode === "zen" || this.musicFever || sectionB)) {
         const send = this.ctx.createGain();
         send.gain.value = this.musicMode === "zen" ? 0.36 : 0.22;
@@ -686,65 +699,90 @@ class SoundEngine {
     if (!this._ready()) return;
 
     const now = this.ctx.currentTime;
+    const jitter = 0.96 + Math.random() * 0.08;
+    const out = this._panNode((Math.random() - 0.5) * 0.5);
     // Glassy crystalline shatter noise burst
     if (this.noiseBuffer) {
       const n = this.ctx.createBufferSource();
       n.buffer = this.noiseBuffer;
       const hp = this.ctx.createBiquadFilter();
       hp.type = "bandpass";
-      hp.frequency.setValueAtTime(3600, now);
+      hp.frequency.setValueAtTime(3600 * jitter, now);
       hp.Q.value = 1.6;
       const ng = this.ctx.createGain();
       ng.gain.setValueAtTime(0.16, now);
       ng.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
       n.connect(hp);
       hp.connect(ng);
-      ng.connect(this.sfxGain);
+      ng.connect(out);
       n.start(now);
       n.stop(now + 0.09);
     }
 
-    // Crisp metallic ping
+    // Crisp metallic ping with shimmer tail
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = "triangle";
-    osc.frequency.setValueAtTime(1650, now);
-    osc.frequency.exponentialRampToValueAtTime(720, now + 0.08);
+    osc.frequency.setValueAtTime(1650 * jitter, now);
+    osc.frequency.exponentialRampToValueAtTime(720 * jitter, now + 0.08);
     gain.gain.setValueAtTime(0.13, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
     osc.connect(gain);
-    gain.connect(this.sfxGain);
+    gain.connect(out);
+    if (this.shimmerSend) gain.connect(this.shimmerSend);
     osc.start(now);
-    osc.stop(now + 0.095);
+    osc.stop(now + 0.12);
   }
 
   playZoneBoost() {
     this.vibrate([16, 12, 24]);
     if (!this._ready()) return;
+    this._duckMusic(0.65, 0.25);
 
     const now = this.ctx.currentTime;
-    [659.25, 987.77, 1318.51].forEach((f, idx) => {
-      const t = now + idx * 0.04;
+    [659.25, 987.77, 1318.51, 1975.53].forEach((f, idx) => {
+      const t = now + idx * 0.036;
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
-      osc.type = "triangle";
+      osc.type = idx === 3 ? "sine" : "triangle";
       osc.frequency.setValueAtTime(f, t);
-      g.gain.setValueAtTime(0.15, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+      g.gain.setValueAtTime(idx === 3 ? 0.09 : 0.15, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
       osc.connect(g);
-      g.connect(this.sfxGain);
+      g.connect(this._panNode((idx - 1.5) * 0.22));
       if (this.shimmerSend) g.connect(this.shimmerSend);
       osc.start(t);
-      osc.stop(t + 0.26);
+      osc.stop(t + 0.28);
     });
   }
 
   playFeverIgnite() {
     this.vibrate([25, 20, 35, 20, 50]);
     if (!this._ready()) return;
+    this._duckMusic(0.35, 0.55);
 
     const now = this.ctx.currentTime;
-    this._playSoftKick(now, 0.26, this.sfxGain);
+    // Iter 13: Crisp rising noise whoosh before golden chord hits
+    if (this.noiseBuffer) {
+      const n = this.ctx.createBufferSource();
+      n.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.setValueAtTime(520, now);
+      bp.frequency.exponentialRampToValueAtTime(3400, now + 0.16);
+      bp.Q.value = 1.4;
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.0001, now);
+      ng.gain.linearRampToValueAtTime(0.14, now + 0.12);
+      ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+      n.connect(bp);
+      bp.connect(ng);
+      ng.connect(this.sfxGain);
+      n.start(now);
+      n.stop(now + 0.23);
+    }
+
+    this._playSoftKick(now, 0.28, this.sfxGain);
     const chord = [523.25, 659.25, 783.99, 1046.5, 1318.51];
     chord.forEach((f, idx) => {
       const t = now + idx * 0.038;
@@ -755,7 +793,7 @@ class SoundEngine {
       g.gain.setValueAtTime(0.17, t);
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
       osc.connect(g);
-      g.connect(this.sfxGain);
+      g.connect(this._panNode((idx - 2) * 0.22));
       if (this.shimmerSend) g.connect(this.shimmerSend);
       osc.start(t);
       osc.stop(t + 0.38);

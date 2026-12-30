@@ -992,3 +992,14 @@ body.high-contrast #game-canvas {
   flex-wrap: wrap;
 }
 
+/* === Iter 10: Score HUD micro-pop === */
+#score-value {
+  display: inline-block;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+#score-value.bump {
+  transform: scale(1.18);
+  color: var(--gold);
+}
+
+

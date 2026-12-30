@@ -608,7 +608,17 @@ function maxOccupiedLayer() {
 }
 
 function updateHUD() {
-  scoreEl.textContent = score.toLocaleString();
+  const nextScoreStr = score.toLocaleString();
+  if (scoreEl.textContent !== nextScoreStr) {
+    scoreEl.textContent = nextScoreStr;
+    if (score > 0) {
+      scoreEl.classList.remove("bump");
+      void scoreEl.offsetWidth;
+      scoreEl.classList.add("bump");
+      clearTimeout(updateHUD._bt);
+      updateHUD._bt = setTimeout(() => scoreEl.classList.remove("bump"), 170);
+    }
+  }
   const best =
     mode === "daily"
       ? bestDaily
@@ -772,10 +782,18 @@ function handleSnap() {
       locked: Boolean(incoming.locks && incoming.locks[i]),
       bomb: i === incoming.bombSector,
       curLayer: incoming.radiusLayer,
-      scale: 1,
-      flash: 0.45
+      scale: 1.14,
+      flash: 0.48 + (i % 2) * 0.14
     });
   }
+
+  beatPulses.push({
+    radius: coreRadius + 0.5 * ringWidth,
+    maxRadius: coreRadius + (MAX_LAYERS + 0.6) * ringWidth,
+    color: zoneBoostActive || incoming.isBoss ? "#FFD166" : currentTheme().coreStroke,
+    alpha: zoneBoostActive || incoming.isBoss ? 0.62 : 0.28,
+    width: zoneBoostActive || incoming.isBoss ? 3.5 : 1.6
+  });
 
   ringsSnapped += 1;
   stats.totalRings += 1;
@@ -1599,7 +1617,10 @@ function drawArcSegment(sector, layer, colorIdx, scale = 1, flash = 0, angleOffs
   ctx.closePath();
 
   if (colorIdx === WILD) {
-    const grad = ctx.createLinearGradient(cx - outerR, cy - outerR, cx + outerR, cy + outerR);
+    const wg = performance.now() * 0.0022;
+    const gx = Math.cos(wg) * outerR;
+    const gy = Math.sin(wg) * outerR;
+    const grad = ctx.createLinearGradient(cx - gx, cy - gy, cx + gx, cy + gy);
     grad.addColorStop(0, "#FF5E6C");
     grad.addColorStop(0.35, "#FFD166");
     grad.addColorStop(0.7, "#2EE59D");
@@ -1727,7 +1748,8 @@ function render(now, dt) {
     const m = motes[i];
     m.angle += m.speed * moteBoost * dt;
     const r = Math.min(w, h) * 0.48 * m.dist + Math.sin(now * 0.001 + i) * 6;
-    ctx.globalAlpha = m.alpha * (feverTimer > 0 ? 1.65 : 1);
+    const twinkle = 0.65 + 0.35 * Math.sin(now * 0.003 + i * 2.1);
+    ctx.globalAlpha = m.alpha * twinkle * (feverTimer > 0 ? 1.65 : 1);
     ctx.fillStyle = feverTimer > 0 ? "#FFD166" : theme.coreStroke;
     ctx.beginPath();
     ctx.arc(cx + Math.cos(m.angle) * r, cy + Math.sin(m.angle) * r, m.size, 0, Math.PI * 2);
@@ -1899,6 +1921,8 @@ function render(now, dt) {
   // Draw spinning incoming outer ring (accelerates 1.45x in Speed Zone, slows 0.38x in Hold-to-Aim)
   if (incoming) {
     if (state === "playing") {
+      const targetR = incoming.targetRadiusLayer ?? MAX_LAYERS + 1.15;
+      incoming.radiusLayer += (targetR - incoming.radiusLayer) * Math.min(1, dt * 12);
       const zoneAccel = pointerInZone ? 1.45 : 1;
       const aimMult = aimSlowActive ? 0.38 : 1;
       incoming.angle += incoming.omega * zoneAccel * aimMult * dt;
@@ -2051,6 +2075,20 @@ function render(now, dt) {
   ctx.strokeStyle = feverTimer > 0 ? "#FFD166" : shieldAvailable ? "#4EA8DE" : theme.coreStroke;
   ctx.stroke();
 
+  // Iter 2: Precision 6-sector compass ticks around outer core rim
+  ctx.save();
+  ctx.strokeStyle = feverTimer > 0 ? "rgba(255, 209, 102, 0.7)" : theme.coreStroke;
+  ctx.globalAlpha = 0.5;
+  ctx.lineWidth = 1.4;
+  for (let s = 0; s < SECTORS; s++) {
+    const a = s * SECTOR_ANGLE - Math.PI / 2;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * (coreR - 4), cy + Math.sin(a) * (coreR - 4));
+    ctx.lineTo(cx + Math.cos(a) * (coreR + 0.5), cy + Math.sin(a) * (coreR + 0.5));
+    ctx.stroke();
+  }
+  ctx.restore();
+
   // Iter 4: Subtle pulsing inner ring on unlocked Core Skins
   if (selectedCoreSkin !== "classic") {
     ctx.save();
@@ -2196,16 +2234,17 @@ function render(now, dt) {
     const c3 = c1 + 1;
     const popScale = progress < 0.22 ? 1 + c3 * Math.pow(popT - 1, 3) + c1 * Math.pow(popT - 1, 2) : 1;
     f.y -= (36 + 24 * (1 - progress)) * dt;
+    const sway = Math.sin(progress * Math.PI * 2) * 3;
     ctx.save();
     ctx.globalAlpha = Math.min(1, (f.life / f.maxLife) * 1.5);
-    ctx.translate(f.x, f.y);
+    ctx.translate(f.x + sway, f.y);
     ctx.scale(Math.max(0.2, popScale), Math.max(0.2, popScale));
     ctx.font = `800 ${f.size}px system-ui, sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = f.color;
-    ctx.shadowColor = "rgba(0,0,0,0.65)";
-    ctx.shadowBlur = 10;
+    ctx.shadowColor = f.color === "#FFFFFF" ? "rgba(0,0,0,0.65)" : f.color;
+    ctx.shadowBlur = f.color === "#FFFFFF" ? 10 : 14;
     ctx.fillText(f.text, 0, 0);
     ctx.restore();
   }
