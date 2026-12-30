@@ -36,6 +36,7 @@
           <button type="button" class="pill" id="mode-puzzle" aria-pressed="false">Puzzle</button>
           <button type="button" class="pill" id="mode-zen" aria-pressed="false">Zen</button>
         </div>
+        <button type="button" class="icon-btn" id="btn-pause" aria-label="Pause game" title="Pause (P)">⏸</button>
         <button type="button" class="icon-btn" id="btn-help" aria-label="How to play" title="How to Play">?</button>
         <button type="button" class="icon-btn" id="btn-leaderboard" aria-label="Open leaderboard" title="Leaderboard">🏆</button>
         <button type="button" class="icon-btn" id="btn-theme" aria-label="Switch theme" title="Switch Theme">🎨</button>
@@ -174,6 +175,7 @@
           <button type="button" class="pill" id="lb-tab-daily" aria-pressed="false">Daily</button>
           <button type="button" class="pill" id="lb-tab-weekly" aria-pressed="false">Weekly</button>
           <button type="button" class="pill" id="lb-tab-rush" aria-pressed="false">Rush</button>
+          <button type="button" class="pill" id="lb-tab-quests" aria-pressed="false">Quests</button>
           <button type="button" class="pill" id="lb-tab-milestones" aria-pressed="false">Goals</button>
           <button type="button" class="pill" id="lb-tab-stats" aria-pressed="false">Stats</button>
           <button type="button" class="pill" id="lb-tab-puzzles" aria-pressed="false">Puzzles</button>
@@ -242,6 +244,21 @@
           <span>Replay Clip (.webm)</span>
           <button type="button" class="ghost-btn" id="btn-replay" aria-pressed="false">OFF</button>
         </div>
+      </div>
+
+      <div class="settings-section">
+        <div class="streak-banner" id="xp-banner">
+          <span id="xp-level-text">⭐ LV 1</span>
+          <span id="xp-progress-text">0 / 250 XP</span>
+        </div>
+        <div class="pace-track">
+          <div class="pace-fill" id="xp-fill" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <span class="eyebrow">SPIN SPEED</span>
+        <div class="skin-grid" id="speed-choices" style="grid-template-columns: repeat(3, minmax(0, 1fr));"></div>
       </div>
 
       <div class="settings-section">
@@ -314,6 +331,24 @@
       </div>
       <div class="dialog-actions" style="margin-top: 14px;">
         <button type="button" class="primary-btn" id="btn-help-gotit">Got It!</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native Modal Dialog: Pause Menu (v4.4) -->
+  <dialog id="pause-dialog" aria-labelledby="pause-title" closedby="any">
+    <div class="dialog-card">
+      <div class="dialog-head">
+        <div>
+          <span class="eyebrow">PAUSED</span>
+          <h1 id="pause-title">Take a Breather</h1>
+        </div>
+        <button type="button" class="icon-btn" id="btn-close-pause" aria-label="Resume game">✕</button>
+      </div>
+      <div class="dialog-actions" style="margin-top: 14px;">
+        <button type="button" class="primary-btn" id="btn-pause-resume" autofocus>▶ Resume</button>
+        <button type="button" class="secondary-btn" id="btn-pause-restart">↻ Restart Run</button>
+        <button type="button" class="secondary-btn" id="btn-pause-settings">⚙ Settings</button>
       </div>
     </div>
   </dialog>

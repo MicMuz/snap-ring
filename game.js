@@ -12,6 +12,7 @@ import {
 } from "./game-core.js";
 import { PUZZLE_STAGES, clonePuzzleBoard, getDailyPuzzleIndex } from "./puzzles.js";
 import { ReplayRecorder } from "./replay-recorder.js";
+import { SPEED_PRESETS, getDailyQuests, getLevelFromXp } from "./progression.js";
 
 /* =========================================================
    SNAP RING — Concentric One-Tap Cascade Puzzle Prototype
@@ -364,6 +365,104 @@ function displayPlayerName(rawName) {
 let currentRunStreak = 0;
 let bestRunStreak = Number(localStorage.getItem("snapring_best_streak") || 0);
 
+// v5.0: Pause modal, Speed Presets, Player XP/Level, Daily Quests
+const btnPause = document.getElementById("btn-pause");
+const pauseDialog = document.getElementById("pause-dialog");
+const btnClosePause = document.getElementById("btn-close-pause");
+const btnPauseResume = document.getElementById("btn-pause-resume");
+const btnPauseRestart = document.getElementById("btn-pause-restart");
+const btnPauseSettings = document.getElementById("btn-pause-settings");
+const lbTabQuests = document.getElementById("lb-tab-quests");
+const speedChoicesEl = document.getElementById("speed-choices");
+const xpLevelText = document.getElementById("xp-level-text");
+const xpProgressText = document.getElementById("xp-progress-text");
+const xpFill = document.getElementById("xp-fill");
+
+let speedPreset = localStorage.getItem("snapring_speed_preset") || "normal";
+if (!SPEED_PRESETS[speedPreset]) speedPreset = "normal";
+let totalXp = Number(localStorage.getItem("snapring_total_xp") || 0);
+let prevLevel = getLevelFromXp(totalXp).level;
+let pausedPrevState = "playing";
+
+function loadDailyQuestState() {
+  const key = `snapring_quests_${getTodayKey()}`;
+  try {
+    return (
+      JSON.parse(localStorage.getItem(key) || "null") || {
+        rings: 0,
+        maxCascade: 0,
+        bestRunScore: 0,
+        puzzlesCleared: 0,
+        fevers: 0,
+        rushWave: 0,
+        claimed: []
+      }
+    );
+  } catch {
+    return { rings: 0, maxCascade: 0, bestRunScore: 0, puzzlesCleared: 0, fevers: 0, rushWave: 0, claimed: [] };
+  }
+}
+let dailyQuestState = loadDailyQuestState();
+function saveDailyQuestState() {
+  localStorage.setItem(`snapring_quests_${getTodayKey()}`, JSON.stringify(dailyQuestState));
+}
+
+function awardXp(amount, label = "") {
+  const add = Math.max(0, Math.floor(Number(amount) || 0));
+  if (add <= 0) return;
+  totalXp += add;
+  localStorage.setItem("snapring_total_xp", String(totalXp));
+  const info = getLevelFromXp(totalXp);
+  if (info.level > prevLevel) {
+    prevLevel = info.level;
+    if (sound.playLevelUp) sound.playLevelUp();
+    showMilestoneBanner("⭐", `LEVEL ${info.level}!`, label || "Keep chaining cascades!");
+  }
+}
+
+function trackQuestMetric(metric, value, isMax = false) {
+  if (isMax) {
+    dailyQuestState[metric] = Math.max(Number(dailyQuestState[metric] || 0), value);
+  } else {
+    dailyQuestState[metric] = Number(dailyQuestState[metric] || 0) + value;
+  }
+  const quests = getDailyQuests(getTodayKey());
+  if (!Array.isArray(dailyQuestState.claimed)) dailyQuestState.claimed = [];
+  for (const q of quests) {
+    const cur = Number(dailyQuestState[q.metric] || 0);
+    if (cur >= q.target && !dailyQuestState.claimed.includes(q.id)) {
+      dailyQuestState.claimed.push(q.id);
+      if (sound.playLevelUp) sound.playLevelUp();
+      showMilestoneBanner(q.icon, `QUEST DONE: ${q.title}`, `+${q.xp} XP earned!`);
+      awardXp(q.xp, "Daily Quest Bonus!");
+    }
+  }
+  saveDailyQuestState();
+}
+
+function renderXpBanner() {
+  const info = getLevelFromXp(totalXp);
+  if (xpLevelText) xpLevelText.textContent = `⭐ LV ${info.level}`;
+  if (xpProgressText) xpProgressText.textContent = `${info.currentXp} / ${info.nextLevelXp} XP`;
+  if (xpFill) xpFill.style.width = `${info.pct}%`;
+}
+
+function pauseGame() {
+  if (state === "paused" || state === "gameover" || !pauseDialog) return;
+  pausedPrevState = state;
+  state = "paused";
+  sound.setMusicState({ paused: true });
+  pauseDialog.showModal();
+}
+
+function resumeGame() {
+  if (pauseDialog && pauseDialog.open) pauseDialog.close("resume");
+  if (state === "paused") {
+    state = pausedPrevState || "playing";
+    sound.setMusicState({ paused: false });
+  }
+}
+
 function loadStats() {
   try {
     return (
@@ -697,7 +796,7 @@ function spawnIncoming(isFirst = false) {
     bombSector,
     isBoss,
     angle: isFirst ? SECTOR_ANGLE * 1.5 : rng() * Math.PI * 2,
-    omega: getSpinSpeed() * dir * (isBoss ? 1.12 : 1),
+    omega: getSpinSpeed() * (SPEED_PRESETS[speedPreset]?.mult || 1) * dir * (isBoss ? 1.12 : 1),
     radiusLayer: MAX_LAYERS + 1.15
   };
 }
@@ -1276,6 +1375,13 @@ function clearOuterLayers(count = 2) {
 }
 
 function finishTurn() {
+  // v5.0 Daily Quests & XP progress
+  trackQuestMetric("rings", 1, false);
+  if (maxCascade >= 2) trackQuestMetric("maxCascade", maxCascade, true);
+  if (score > 0) trackQuestMetric("bestRunScore", score, true);
+  if (mode === "rush") trackQuestMetric("rushWave", Math.floor(ringsSnapped / 3) + 1, true);
+  awardXp(12 + (scoredThisTurn ? 10 : 0), "Nice snap!");
+
   // Update Fever Streak & v2.5 Run Streak Milestones
   if (scoredThisTurn) {
     currentRunStreak += 1;
@@ -1299,6 +1405,8 @@ function finishTurn() {
         popStreak = 0;
         feverTimer = FEVER_DURATION;
         unlockMilestone("fever_ignite");
+        trackQuestMetric("fevers", 1, false);
+        awardXp(35, "Fever Mode Bonus!");
         sound.playFeverIgnite();
         spawnFloater(cx, cy - coreRadius - 32, "🔥 FEVER MODE! 2×", "#FFD166", 23);
         const theme = currentTheme();
@@ -1345,6 +1453,8 @@ function finishTurn() {
       const clearedVals = Object.values(puzzleStars).map((v) => Number(v) || 0);
       if (clearedVals.filter((v) => v > 0).length >= 10) unlockMilestone("puzzle_10");
       if (clearedVals.reduce((a, b) => a + b, 0) >= 30) unlockMilestone("puzzle_master");
+      trackQuestMetric("puzzlesCleared", 1, false);
+      awardXp(45 + stars * 15, `Stage ${stage.id} Cleared!`);
       sound.playHighScore();
       showMilestoneBanner("⭐".repeat(stars), `STAGE ${stage.id} CLEARED`, `${stage.title} • ${ringsSnapped}/${stage.maxMoves} taps`);
       triggerGameOver(true);
@@ -1556,6 +1666,7 @@ function renderLeaderboard(targetMode = lbViewMode) {
     [lbTabDaily, "daily"],
     [lbTabWeekly, "weekly"],
     [lbTabRush, "rush"],
+    [lbTabQuests, "quests"],
     [lbTabPuzzles, "puzzles"],
     [lbTabMilestones, "milestones"],
     [lbTabStats, "stats"]
@@ -1569,13 +1680,39 @@ function renderLeaderboard(targetMode = lbViewMode) {
   const isGoals = targetMode === "milestones";
   const isStats = targetMode === "stats";
   const isPuzzles = targetMode === "puzzles";
-  nameInputWrap.hidden = isGoals || isStats || isPuzzles;
-  streakBannerEl.hidden = targetMode === "endless" || isStats || isPuzzles;
+  const isQuests = targetMode === "quests";
+  nameInputWrap.hidden = isGoals || isStats || isPuzzles || isQuests;
+  streakBannerEl.hidden = targetMode === "endless" || isStats || isPuzzles || isQuests;
   streakBannerText.textContent = `🔥 ${dailyStreak.count} Day Daily Streak`;
   streakFreezeBadge.textContent = dailyStreak.freezeAvailable ? "❄️ Freeze Ready" : "❄️ Freeze Used";
 
   lbListEl.classList.toggle("stats-grid", isStats);
   lbListEl.innerHTML = "";
+
+  if (isQuests) {
+    const info = getLevelFromXp(totalXp);
+    const quests = getDailyQuests(getTodayKey());
+    const claimed = Array.isArray(dailyQuestState.claimed) ? dailyQuestState.claimed : [];
+    let doneCount = 0;
+    quests.forEach((q) => {
+      const cur = Math.min(q.target, Number(dailyQuestState[q.metric] || 0));
+      const done = claimed.includes(q.id) || cur >= q.target;
+      if (done) doneCount += 1;
+      const li = document.createElement("li");
+      li.className = `milestone-row${done ? " done" : ""}`;
+      li.innerHTML = `
+        <span class="milestone-icon">${q.icon}</span>
+        <span class="milestone-body">
+          <strong>${q.title}</strong>
+          <span>${q.desc} (${cur}/${q.target}) • +${q.xp} XP</span>
+        </span>
+        <span class="milestone-status">${done ? "DONE ✓" : `${Math.round((cur / q.target) * 100)}%`}</span>
+      `;
+      lbListEl.appendChild(li);
+    });
+    lbFooterNote.textContent = `⭐ LV ${info.level} (${info.currentXp}/${info.nextLevelXp} XP) • ${doneCount}/${quests.length} quests done today`;
+    return;
+  }
 
   if (isPuzzles) {
     let totalStars = 0;
@@ -2761,6 +2898,9 @@ window.addEventListener("keydown", (e) => {
     btnUndo.click();
   } else if ((e.key === "h" || e.key === "H" || e.key === "?") && helpDialog && !helpDialog.open) {
     helpDialog.showModal();
+  } else if (e.key === "p" || e.key === "P") {
+    if (state === "paused") resumeGame();
+    else pauseGame();
   } else if ((e.key === "i" || e.key === "I") && mode === "puzzle" && btnHint && !btnHint.hidden) {
     btnHint.click();
   }
@@ -2899,6 +3039,31 @@ lbTabEndless.addEventListener("click", () => renderLeaderboard("endless"));
 lbTabDaily.addEventListener("click", () => renderLeaderboard("daily"));
 lbTabWeekly.addEventListener("click", () => renderLeaderboard("weekly"));
 if (lbTabRush) lbTabRush.addEventListener("click", () => renderLeaderboard("rush"));
+if (lbTabQuests) lbTabQuests.addEventListener("click", () => renderLeaderboard("quests"));
+if (btnPause) btnPause.addEventListener("click", () => { sound.playUiClick(); pauseGame(); });
+if (btnClosePause) btnClosePause.addEventListener("click", () => resumeGame());
+if (btnPauseResume) btnPauseResume.addEventListener("click", () => resumeGame());
+if (btnPauseRestart) {
+  btnPauseRestart.addEventListener("click", () => {
+    if (pauseDialog && pauseDialog.open) pauseDialog.close("restart");
+    sound.playUiClick();
+    resetGame(mode);
+  });
+}
+if (btnPauseSettings) {
+  btnPauseSettings.addEventListener("click", () => {
+    if (pauseDialog && pauseDialog.open) pauseDialog.close("settings");
+    if (btnSettings) btnSettings.click();
+  });
+}
+if (pauseDialog) {
+  pauseDialog.addEventListener("close", () => {
+    if (state === "paused") {
+      state = pausedPrevState || "playing";
+      sound.setMusicState({ paused: false });
+    }
+  });
+}
 if (lbTabPuzzles) lbTabPuzzles.addEventListener("click", () => renderLeaderboard("puzzles"));
 lbTabMilestones.addEventListener("click", () => renderLeaderboard("milestones"));
 lbTabStats.addEventListener("click", () => renderLeaderboard("stats"));
@@ -3047,8 +3212,34 @@ function renderBadgeChoices() {
   });
 }
 
+function renderSpeedChoices() {
+  if (!speedChoicesEl) return;
+  speedChoicesEl.innerHTML = "";
+  Object.values(SPEED_PRESETS).forEach((p) => {
+    const active = speedPreset === p.id;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `skin-card${active ? " active" : ""}`;
+    btn.innerHTML = `<strong>${p.icon} ${p.label}</strong><span>${p.mult}×</span>`;
+    btn.addEventListener("click", () => {
+      speedPreset = p.id;
+      localStorage.setItem("snapring_speed_preset", p.id);
+      sound.playUiClick();
+      renderSpeedChoices();
+      if (incoming && mode !== "puzzle") {
+        const dir = incoming.omega >= 0 ? 1 : -1;
+        incoming.omega = getSpinSpeed() * p.mult * dir * (incoming.isBoss ? 1.12 : 1);
+      }
+      showToast(`${p.icon} Speed: ${p.label} (${p.mult}×)`);
+    });
+    speedChoicesEl.appendChild(btn);
+  });
+}
+
 btnSettings.addEventListener("click", () => {
   sound.playUiClick();
+  renderXpBanner();
+  renderSpeedChoices();
   renderThemeChoices();
   renderBadgeChoices();
   renderCoreSkinChoices();
@@ -3427,6 +3618,10 @@ let lastBackPress = 0;
 const capApp = window.Capacitor?.Plugins?.App;
 if (capApp && typeof capApp.addListener === "function") {
   capApp.addListener("backButton", () => {
+    if (pauseDialog && pauseDialog.open) {
+      resumeGame();
+      return;
+    }
     if (helpDialog && helpDialog.open) {
       helpDialog.close("back");
       return;

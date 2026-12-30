@@ -2,6 +2,37 @@
 
 All notable changes to **SNAP RING** are documented here. Every `.1` release ships a concrete feature or platform upgrade.
 
+## [5.0.0] — 2026-12-31
+- Major progression & UX milestone (`versionCode 6`, `versionName "5.0.0"`, `snap-ring-v20`).
+- Verified `11/11` unit tests, smoke checks, Android sync, fresh **29 MB** APK build, and live CI.
+
+## [4.9.0] — 2026-12-31
+- Live mobile browser QA verification (`390×844`) for Pause modal, Quests tab, Level/XP banner, and Speed Presets.
+
+## [4.8.0] — 2026-12-31
+- Added unit tests for `progression.js` (`getDailyQuests`, `getLevelFromXp`, `SPEED_PRESETS`) — **11/11 passing**.
+
+## [4.7.0] — 2026-12-31
+- Added `playLevelUp()` celebratory arpeggio fanfare in `audio.js` with music ducking and haptics.
+
+## [4.6.0] — 2026-12-31
+- Added clean simulation pause freeze in `loop()` keeping the canvas sharp behind the Pause dialog.
+
+## [4.5.0] — 2026-12-31
+- Added **Spin Speed Presets** (`Chill 0.8×`, `Normal 1.0×`, `Turbo 1.28×`) in Settings, applied live to ring rotation.
+
+## [4.4.0] — 2026-12-31
+- Added **In-Game Pause Button (`⏸`) & Pause Menu Modal** (`Resume`, `Restart`, `Settings`, `P` shortcut, Android back button support).
+
+## [4.3.0] — 2026-12-31
+- Added **Player Level & XP Progression** (`LV X`, animated XP progress bar in Settings & Quests footer, persistent `snapring_total_xp`).
+
+## [4.2.0] — 2026-12-31
+- Added **Daily Quests System** (`progression.js`, **Quests** tab `#lb-tab-quests`) — 3 rotating deterministic quests/day with live progress bars and XP rewards.
+
+## [4.1.0] — 2026-12-31
+- Verified all three `v4.0.0` GitHub Actions workflows green (`AAB` `2m30s`, `APK` `2m55s`, `Pages` `1m37s`).
+
 ## [4.0.0] — 2026-12-31
 - Flagship QA-verified release (`versionCode 5`, `versionName "4.0.0"`, `snap-ring-v19`).
 - Re-verified mobile `390×844` layout, unit tests, smoke checks, Android sync, fresh **29 MB** APK build, and live CI.

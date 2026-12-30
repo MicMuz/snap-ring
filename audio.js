@@ -1192,6 +1192,29 @@ class SoundEngine {
     osc.start(now);
     osc.stop(now + 0.6);
   }
+
+  playLevelUp() {
+    this.vibrate([25, 30, 45]);
+    if (!this._ready()) return;
+    this._duckMusic(0.5, 0.55);
+    const now = this.ctx.currentTime;
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((f, idx) => {
+      const t = now + idx * 0.075;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.11, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      if (this.shimmerSend) g.connect(this.shimmerSend);
+      osc.start(t);
+      osc.stop(t + 0.36);
+    });
+  }
 }
 
 export const sound = new SoundEngine();

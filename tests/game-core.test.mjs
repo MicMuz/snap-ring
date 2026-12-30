@@ -128,3 +128,29 @@ test("getDailyPuzzleIndex returns deterministic valid stage index for each date"
   assert.ok(a >= 0 && a < PUZZLE_STAGES.length);
   assert.ok(cIdx >= 0 && cIdx < PUZZLE_STAGES.length);
 });
+
+import { SPEED_PRESETS, getDailyQuests, getLevelFromXp } from "../progression.js";
+
+test("getDailyQuests returns 3 distinct deterministic quests for a date", () => {
+  const q1 = getDailyQuests("2026-12-31");
+  const q2 = getDailyQuests("2026-12-31");
+  assert.equal(q1.length, 3);
+  assert.deepEqual(q1.map((x) => x.id), q2.map((x) => x.id));
+  assert.equal(new Set(q1.map((x) => x.id)).size, 3);
+});
+
+test("getLevelFromXp scales monotonically and caps pct within 0..100", () => {
+  const l1 = getLevelFromXp(0);
+  const l2 = getLevelFromXp(250);
+  const lHigh = getLevelFromXp(5000);
+  assert.equal(l1.level, 1);
+  assert.equal(l1.pct, 0);
+  assert.equal(l2.level, 2);
+  assert.ok(lHigh.level > l2.level);
+  assert.ok(lHigh.pct >= 0 && lHigh.pct <= 100);
+});
+
+test("SPEED_PRESETS exposes Chill, Normal, and Turbo multipliers in ascending order", () => {
+  assert.ok(SPEED_PRESETS.chill.mult < SPEED_PRESETS.normal.mult);
+  assert.ok(SPEED_PRESETS.normal.mult < SPEED_PRESETS.turbo.mult);
+});
