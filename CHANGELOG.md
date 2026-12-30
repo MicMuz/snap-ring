@@ -2,6 +2,12 @@
 
 All notable changes to **SNAP RING** are documented here. Every `.1` release ships a concrete feature or platform upgrade.
 
+## [5.2.0] — 2026-12-31
+- **Deep Graphics, Sound, Animation & FX Polish Pass:**
+  - **Floating Score Popups (`game.js`):** Added crisp dark halo outline (`strokeText`) + boosted glow blur so score popups pop cleanly over bright rings.
+  - **Pause / Resume Audio Cues (`audio.js`, `game.js`):** Added soft descending `playPause()` and ascending `playResume()` glass tones wired to Pause modal transitions.
+  - **Fever Stage Vignette & Bar Shimmer (`style.css`):** Added pulsing golden inner stage vignette during Fever Mode, animated sheen across `#xp-fill` and `.pace-fill.beaten`, and unified tactile `:active` scale feedback on pills, skin cards, and buttons.
+
 ## [5.1.0] — 2026-12-31
 - **25-Pass Graphics, Sound, Animation, Music & FX Polish:**
   - **Graphics & Arena:** Mode-adaptive radial backdrop glows (`rush`, `zen`, `blitz`, `puzzle`, `fever`), dashed precision warning lane ring, rotating golden orbital sparks on active Boss Rings, and faster crimson/gold stardust motes.

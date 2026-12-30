@@ -451,6 +451,7 @@ function pauseGame() {
   if (state === "paused" || state === "gameover" || !pauseDialog) return;
   pausedPrevState = state;
   state = "paused";
+  if (sound.playPause) sound.playPause();
   sound.setMusicState({ paused: true });
   pauseDialog.showModal();
 }
@@ -459,6 +460,7 @@ function resumeGame() {
   if (pauseDialog && pauseDialog.open) pauseDialog.close("resume");
   if (state === "paused") {
     state = pausedPrevState || "playing";
+    if (sound.playResume) sound.playResume();
     sound.setMusicState({ paused: false });
   }
 }
@@ -2788,8 +2790,12 @@ function render(now, dt) {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = f.color;
+    ctx.strokeStyle = "rgba(8, 12, 24, 0.78)";
+    ctx.lineWidth = Math.max(2.5, f.size * 0.16);
+    ctx.lineJoin = "round";
+    ctx.strokeText(f.text, 0, 0);
     ctx.shadowColor = f.color === "#FFFFFF" ? "rgba(0,0,0,0.65)" : f.color;
-    ctx.shadowBlur = f.color === "#FFFFFF" ? 10 : 14;
+    ctx.shadowBlur = f.color === "#FFFFFF" ? 10 : 16;
     ctx.fillText(f.text, 0, 0);
     ctx.restore();
   }

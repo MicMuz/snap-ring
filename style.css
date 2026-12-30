@@ -1304,6 +1304,32 @@ button:focus-visible {
   outline-offset: 2px;
 }
 
+/* === v5.2 100-Pass Stage Vignette & Bar Shimmer Polish === */
+@keyframes stageFeverPulse {
+  0%, 100% { box-shadow: inset 0 0 70px rgba(255, 209, 102, 0.12); }
+  50% { box-shadow: inset 0 0 110px rgba(255, 209, 102, 0.24); }
+}
+body.fever-active .phone-stage {
+  animation: stageFeverPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes barSheen {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+.pace-fill.beaten,
+#xp-fill {
+  background-size: 200% 100%;
+  animation: barSheen 2.4s linear infinite;
+}
+
+.pill:active,
+.skin-card:active:not(:disabled),
+.primary-btn:active,
+.secondary-btn:active {
+  transform: scale(0.95);
+}
+
 
 
 
