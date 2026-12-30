@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0B0F1A">
+  <title>SNAP RING — One-Tap Cascade Puzzle</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-theme="neon">
+  <main class="phone-stage" id="stage">
+    <!-- Minimalist Top HUD -->
+    <header class="hud">
+      <div class="hud-left">
+        <div class="score-block">
+          <span class="label" id="score-label">SCORE</span>
+          <span class="score-value" id="score-value">0</span>
+        </div>
+        <div class="best-block">
+          <span class="label">BEST</span>
+          <span class="best-value" id="best-value">0</span>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <div class="mode-pills" role="group" aria-label="Game mode">
+          <button type="button" class="pill active" id="mode-endless" aria-pressed="true">Endless</button>
+          <button type="button" class="pill" id="mode-daily" aria-pressed="false">Daily</button>
+        </div>
+        <button type="button" class="icon-btn" id="btn-theme" aria-label="Switch theme" title="Switch Theme">🎨</button>
+        <button type="button" class="icon-btn" id="btn-sound" aria-label="Toggle sound" aria-pressed="true" title="Toggle Sound">🔊</button>
+      </div>
+    </header>
+
+    <!-- Sub-HUD: Ring Counter / Perks / Daily Progress -->
+    <div class="sub-hud">
+      <div class="progress-chip" id="progress-chip">
+        <span id="ring-status">RING 1</span>
+        <span class="sep">•</span>
+        <span id="next-perk-status">PERK IN 10</span>
+      </div>
+      <div class="perk-icons" id="active-perks" aria-label="Active perks"></div>
+    </div>
+
+    <!-- Interactive Game Canvas -->
+    <section class="canvas-wrap" id="canvas-wrap">
+      <canvas id="game-canvas" aria-label="Snap Ring game board"></canvas>
+
+      <!-- Ultra-minimal 2-second onboarding hint (auto-hides after first tap) -->
+      <div class="tap-hint" id="tap-hint" aria-hidden="true">
+        <span class="pulse-dot"></span>
+        <span>TAP TO SNAP</span>
+      </div>
+    </section>
+
+    <!-- Bottom Thumb-Zone Bar -->
+    <footer class="bottom-bar">
+      <div class="combo-meter" id="combo-meter">
+        <span class="label">MAX CASCADE</span>
+        <span class="combo-val" id="max-combo-val">1×</span>
+      </div>
+      <button type="button" class="ghost-btn" id="btn-restart" aria-label="Quick restart">↻ Retry</button>
+    </footer>
+  </main>
+
+  <!-- Native Modal Dialog: Passive Perk Picker (Every 10 Rings) -->
+  <dialog id="perk-dialog" aria-labelledby="perk-dialog-title" closedby="none">
+    <div class="dialog-card">
+      <span class="eyebrow">MILESTONE UNLOCKED</span>
+      <h1 id="perk-dialog-title">Choose a Passive Perk</h1>
+      <p class="dialog-sub">No extra buttons — powers up your rings automatically.</p>
+      <div class="perk-grid" id="perk-choices"></div>
+      <button type="button" class="secondary-btn" id="btn-reroll-perk">
+        🎬 Reroll Perks (Rewarded)
+      </button>
+    </div>
+  </dialog>
+
+  <!-- Native Modal Dialog: Game Over / Daily Result -->
+  <dialog id="gameover-dialog" aria-labelledby="gameover-title" closedby="none">
+    <div class="dialog-card">
+      <span class="eyebrow" id="gameover-eyebrow">DANGER LINE REACHED</span>
+      <h1 id="gameover-title">Run Complete</h1>
+
+      <div class="stats-row">
+        <div class="stat-box">
+          <span class="label">SCORE</span>
+          <strong id="final-score">0</strong>
+        </div>
+        <div class="stat-box">
+          <span class="label">MAX COMBO</span>
+          <strong id="final-combo">1×</strong>
+        </div>
+        <div class="stat-box">
+          <span class="label">RINGS</span>
+          <strong id="final-rings">0</strong>
+        </div>
+      </div>
+
+      <!-- Daily Share Preview (shown in Daily mode or anytime to flex) -->
+      <pre class="share-preview" id="share-preview" hidden></pre>
+
+      <div class="dialog-actions">
+        <button type="button" class="save-btn" id="btn-save-run">
+          ⚡ Save Run — Clear Outer 2 Rings
+        </button>
+        <button type="button" class="secondary-btn" id="btn-share-result" hidden>
+          📋 Copy Share Card
+        </button>
+        <button type="button" class="primary-btn" id="btn-play-again" autofocus>
+          Play Again
+        </button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Non-blocking Toast Feedback -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="game.js"></script>
+</body>
+</html>
