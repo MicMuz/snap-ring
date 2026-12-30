@@ -165,7 +165,7 @@ class SoundEngine {
       this._ambientSrc = desired;
       this._ambientEl.src = desired;
     }
-    const targetVol = Math.max(0, Math.min(1, (this.musicPaused ? 0.14 : 0.32) * this.musicVolume));
+    const targetVol = Math.max(0, Math.min(1, (this.musicPaused ? 0.18 : 0.48) * this.musicVolume));
     this._ambientEl.volume = targetVol;
     if (this._ambientEl.paused) {
       this._ambientEl.play().catch(() => {});
@@ -230,16 +230,16 @@ class SoundEngine {
   _targetMusicGain() {
     if (!this.musicEnabled || this.musicVolume <= 0.001) return 0.0001;
     const base = this.musicPaused
-      ? 0.14
+      ? 0.22
       : this.musicFever
-        ? 0.34
+        ? 0.64
         : this.musicMode === "rush"
-          ? 0.33
+          ? 0.58
           : this.musicMode === "zen"
-            ? 0.24
+            ? 0.44
             : this.musicMode === "weekly"
-              ? 0.3
-              : 0.28;
+              ? 0.56
+              : 0.52;
     return Math.max(0.0001, base * this.musicVolume);
   }
 
@@ -253,14 +253,14 @@ class SoundEngine {
       const now = this.ctx.currentTime;
       this.musicGain.gain.setTargetAtTime(this._targetMusicGain(), now, 0.18);
       const cutoff = this.musicPaused
-        ? 780
+        ? 1100
         : this.musicFever
-          ? 3400
+          ? 6800
           : this.musicMode === "rush"
-            ? 2850
+            ? 5400
             : this.musicMode === "zen"
-              ? 1450
-              : 2100;
+              ? 2800
+              : 4400;
       this.musicFilter.frequency.setTargetAtTime(cutoff, now, 0.25);
     }
     this._syncAmbientStem();
@@ -286,10 +286,10 @@ class SoundEngine {
     this.sfxGain.gain.value = this.enabled ? Math.max(0.0001, this.sfxVolume) : 0.0001;
     this.sfxGain.connect(this.masterGain);
 
-    // Music Bus with low-pass warmth filter
+    // Music Bus with open warmth filter
     this.musicFilter = this.ctx.createBiquadFilter();
     this.musicFilter.type = "lowpass";
-    this.musicFilter.frequency.value = this.musicMode === "zen" ? 1450 : 2100;
+    this.musicFilter.frequency.value = this.musicMode === "zen" ? 2800 : 4400;
     this.musicFilter.Q.value = 0.7;
 
     this.musicGain = this.ctx.createGain();
@@ -304,9 +304,9 @@ class SoundEngine {
     fb.gain.value = 0.28;
     const wetFilter = this.ctx.createBiquadFilter();
     wetFilter.type = "lowpass";
-    wetFilter.frequency.value = 2400;
+    wetFilter.frequency.value = 3400;
     const wetGain = this.ctx.createGain();
-    wetGain.gain.value = 0.26;
+    wetGain.gain.value = 0.3;
 
     this.shimmerSend = this.ctx.createGain();
     this.shimmerSend.gain.value = 1.0;
@@ -317,7 +317,7 @@ class SoundEngine {
     wetFilter.connect(wetGain);
     wetGain.connect(this.masterGain);
 
-    // Reusable white noise buffer (0.25s) for crisp glass cracks & soft brushed hats
+    // Reusable white noise buffer (0.25s) for crisp glass cracks, snares & brushed hats
     const sampleRate = this.ctx.sampleRate;
     const len = Math.floor(sampleRate * 0.25);
     this.noiseBuffer = this.ctx.createBuffer(1, len, sampleRate);
@@ -327,7 +327,7 @@ class SoundEngine {
     }
   }
 
-  unlock() {
+  unlock(playIntro = false) {
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (AudioCtx) {
@@ -342,6 +342,31 @@ class SoundEngine {
       this.startMusicLoop();
     }
     this._syncAmbientStem();
+    if (playIntro && !this._introPlayed && this.ctx) {
+      this._introPlayed = true;
+      setTimeout(() => this.playStartupChime(), 40);
+    }
+  }
+
+  playStartupChime() {
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    const chord = [261.63, 329.63, 392.0, 523.25, 659.25];
+    chord.forEach((f, idx) => {
+      const t = now + idx * 0.055;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = idx < 2 ? "triangle" : "sine";
+      osc.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(idx === 4 ? 0.12 : 0.095, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.65);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      if (this.shimmerSend) g.connect(this.shimmerSend);
+      osc.start(t);
+      osc.stop(t + 0.68);
+    });
   }
 
   startMusicLoop() {
@@ -407,20 +432,21 @@ class SoundEngine {
     const baseBass = kit.bass[bar];
     const bassFreq = sectionB && bar === 2 ? baseBass * 1.122 : baseBass;
 
-    // Warm chord pad every bar (richer extension in Section B)
+    // Rich 3-voice chord pad every bar (fuller harmonic bed)
     if (beatInBar === 0) {
-      const dur = this._stepDuration() * 8.3;
+      const dur = this._stepDuration() * 8.4;
       const root = bassFreq * 2;
+      const third = root * 1.189;
       const fifth = root * 1.498;
-      const tones = sectionB ? [root, fifth, root * 2.245] : [root, fifth];
+      const tones = sectionB ? [root, third, fifth, root * 2.245] : [root, third, fifth];
       tones.forEach((f, idx) => {
         const osc = this.ctx.createOscillator();
         const g = this.ctx.createGain();
-        osc.type = idx === 2 ? "sine" : kit.padWave;
+        osc.type = idx >= 2 ? "sine" : kit.padWave;
         osc.frequency.setValueAtTime(f, t);
-        const peak = idx === 0 ? 0.088 : idx === 1 ? 0.052 : 0.028;
+        const peak = idx === 0 ? 0.13 : idx === 1 ? 0.08 : idx === 2 ? 0.075 : 0.045;
         g.gain.setValueAtTime(0.0001, t);
-        g.gain.linearRampToValueAtTime(peak, t + 0.32);
+        g.gain.linearRampToValueAtTime(peak, t + 0.24);
         g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
         osc.connect(g);
         g.connect(this.musicFilter);
@@ -429,7 +455,7 @@ class SoundEngine {
       });
     }
 
-    // Iter 14: Delicate high-register counter-melody bell in macro bars 8..15
+    // Delicate high-register counter-melody bell in macro bars 8..15
     if (isMacroB && !this.musicPaused && (beatInBar === 1 || beatInBar === 5)) {
       const bellFreq = kit.notes[(bar * 2 + (beatInBar === 5 ? 3 : 1)) % kit.notes.length] * 2;
       const osc = this.ctx.createOscillator();
@@ -437,49 +463,50 @@ class SoundEngine {
       osc.type = "sine";
       osc.frequency.setValueAtTime(bellFreq, t);
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(this.musicFever ? 0.036 : 0.024, t + 0.01);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
+      g.gain.linearRampToValueAtTime(this.musicFever ? 0.055 : 0.04, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
       osc.connect(g);
       g.connect(this.musicFilter);
       if (this.shimmerSend) {
         const send = this.ctx.createGain();
-        send.gain.value = 0.42;
+        send.gain.value = 0.48;
         g.connect(send);
         send.connect(this.shimmerSend);
       }
       osc.start(t);
-      osc.stop(t + 0.45);
+      osc.stop(t + 0.48);
     }
 
-    // Iter 24: Warm second-harmonic bass layer so bass reads clearly on phone speakers
-    if (this.musicMode !== "zen" && !this.musicPaused && (beatInBar === 0 || (beatInBar === 6 && sectionB))) {
+    // Punchy sub + warm second-harmonic bass groove (audible on phone speakers!)
+    if (this.musicMode !== "zen" && !this.musicPaused && (beatInBar === 0 || beatInBar === 3 || (beatInBar === 6 && sectionB))) {
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
       osc.type = "sine";
-      const subF = beatInBar === 6 ? bassFreq * 1.498 : bassFreq;
+      const subF = beatInBar === 6 ? bassFreq * 1.498 : beatInBar === 3 ? bassFreq * 1.189 : bassFreq;
       osc.frequency.setValueAtTime(subF, t);
+      const bPeak = beatInBar === 0 ? (this.musicFever ? 0.24 : 0.18) : (this.musicFever ? 0.16 : 0.12);
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(this.musicFever ? 0.13 : 0.085, t + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + this._stepDuration() * 2.6);
+      g.gain.linearRampToValueAtTime(bPeak, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + this._stepDuration() * 2.4);
       osc.connect(g);
       g.connect(this.musicFilter);
       osc.start(t);
-      osc.stop(t + this._stepDuration() * 2.8);
+      osc.stop(t + this._stepDuration() * 2.6);
 
       const warm = this.ctx.createOscillator();
       const wg = this.ctx.createGain();
       warm.type = "triangle";
       warm.frequency.setValueAtTime(subF * 2, t);
       wg.gain.setValueAtTime(0.0001, t);
-      wg.gain.linearRampToValueAtTime(0.026, t + 0.015);
-      wg.gain.exponentialRampToValueAtTime(0.0001, t + this._stepDuration() * 1.8);
+      wg.gain.linearRampToValueAtTime(0.055, t + 0.012);
+      wg.gain.exponentialRampToValueAtTime(0.0001, t + this._stepDuration() * 1.6);
       warm.connect(wg);
       wg.connect(this.musicFilter);
       warm.start(t);
-      warm.stop(t + this._stepDuration() * 2.0);
+      warm.stop(t + this._stepDuration() * 1.8);
     }
 
-    // Iter 23: Organic stereo wind-chime micro-droplets in Zen Mode Section B
+    // Organic stereo wind-chime micro-droplets in Zen Mode Section B
     if (this.musicMode === "zen" && sectionB && !this.musicPaused && beatInBar === 3) {
       const chimeFreq = kit.notes[(bar * 3 + 4) % kit.notes.length] * 2;
       const osc = this.ctx.createOscillator();
@@ -487,7 +514,7 @@ class SoundEngine {
       osc.type = "sine";
       osc.frequency.setValueAtTime(chimeFreq, t);
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(0.028, t + 0.008);
+      g.gain.linearRampToValueAtTime(0.042, t + 0.008);
       g.gain.exponentialRampToValueAtTime(0.0001, t + 0.85);
       osc.connect(g);
       if (this.shimmerSend) g.connect(this.shimmerSend);
@@ -503,43 +530,61 @@ class SoundEngine {
       osc.stop(t + 0.9);
     }
 
-    // Soft rhythmic pulse / kick
+    // Punchy rhythmic kick
     if (this.musicFever && beatInBar % 2 === 0) {
-      this._playSoftKick(t, beatInBar === 0 ? 0.19 : 0.15, this.musicFilter);
+      this._playSoftKick(t, beatInBar === 0 ? 0.28 : 0.22, this.musicGain);
     } else if (this.musicMode !== "zen" && (beatInBar === 0 || beatInBar === 4)) {
-      this._playSoftKick(t, this.musicDanger ? 0.14 : 0.095, this.musicFilter);
+      this._playSoftKick(t, this.musicDanger ? 0.24 : 0.18, this.musicGain);
     }
 
-    // Humanized brushed hi-hat groove (skip in Zen)
+    // Crisp backbeat snare/clap on beats 2 & 6 (gives the groove real bounce!)
+    if (this.musicMode !== "zen" && !this.musicPaused && (beatInBar === 2 || beatInBar === 6) && this.noiseBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.value = this.musicFever ? 2200 : 1750;
+      bp.Q.value = 1.2;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(this.musicFever ? 0.12 : 0.08, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.095);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(this.musicGain);
+      src.start(t);
+      src.stop(t + 0.11);
+    }
+
+    // Bright brushed hi-hat groove (routed straight to musicGain so highs sparkle!)
     if (this.musicMode !== "zen" && !this.musicPaused) {
       const hitHat = this.musicFever
-        ? beatInBar % 2 === 1
-        : beatInBar === 2 || beatInBar === 6 || (sectionB && beatInBar === 7);
+        ? true
+        : beatInBar % 2 === 1 || beatInBar === 2 || beatInBar === 6;
       if (hitHat && this.noiseBuffer) {
         const src = this.ctx.createBufferSource();
         src.buffer = this.noiseBuffer;
         const hp = this.ctx.createBiquadFilter();
         hp.type = "highpass";
-        hp.frequency.value = this.musicFever ? 6800 : 5400;
+        hp.frequency.value = this.musicFever ? 7200 : 6000;
         const g = this.ctx.createGain();
-        const accent = beatInBar === 6 ? 1.25 : beatInBar === 7 ? 0.7 : 1;
-        g.gain.setValueAtTime((this.musicFever ? 0.044 : 0.024) * accent, t);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.048);
+        const accent = beatInBar === 2 || beatInBar === 6 ? 1.25 : 0.72;
+        g.gain.setValueAtTime((this.musicFever ? 0.055 : 0.036) * accent, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
         src.connect(hp);
         hp.connect(g);
-        g.connect(this.musicFilter);
+        g.connect(this.musicGain);
         src.start(t);
         src.stop(t + 0.055);
       }
     }
 
-    // Iter 14: Gentle Fever sidechain pump on beat-heads for grooving energy
+    // Gentle Fever sidechain pump on beat-heads for grooving energy
     if (this.musicFever && !this.musicPaused && (beatInBar === 0 || beatInBar === 2 || beatInBar === 4 || beatInBar === 6)) {
-      this.musicFilter.frequency.setValueAtTime(2200, t);
-      this.musicFilter.frequency.exponentialRampToValueAtTime(3600, t + this._stepDuration() * 1.4);
+      this.musicFilter.frequency.setValueAtTime(3200, t);
+      this.musicFilter.frequency.exponentialRampToValueAtTime(6800, t + this._stepDuration() * 1.4);
     }
 
-    // Evolving melodic arpeggio / droplets (A vs B phrasing + Iter 15 stereo pan)
+    // Evolving melodic arpeggio / droplets (fuller presence + stereo pan)
     const arpPattern = this.musicFever
       ? sectionB
         ? [2, 4, 5, 7, 5, 4, 6, 3]
@@ -549,8 +594,8 @@ class SoundEngine {
           ? [2, -1, 5, -1, 3, -1, 6, -1]
           : [0, -1, 3, -1, -1, 5, -1, 2]
         : sectionB
-          ? [0, 3, -1, 5, 4, -1, 7, 2]
-          : [0, -1, 2, 4, -1, 5, 3, -1];
+          ? [0, 3, 5, 4, 2, 5, 7, 3]
+          : [0, -1, 2, 4, 3, 5, 4, -1];
     const deg = arpPattern[beatInBar];
     if (deg >= 0 && !this.musicPaused) {
       const noteFreq = kit.notes[(deg + bar) % kit.notes.length] * (this.musicFever ? 1.5 : 1);
@@ -558,23 +603,23 @@ class SoundEngine {
       const g = this.ctx.createGain();
       osc.type = kit.wave;
       osc.frequency.setValueAtTime(noteFreq, t);
-      const peak = this.musicFever ? 0.068 : this.musicMode === "zen" ? 0.052 : 0.048;
-      const tail = this.musicMode === "zen" ? 0.72 : 0.3;
+      const peak = this.musicFever ? 0.125 : this.musicMode === "zen" ? 0.08 : 0.095;
+      const tail = this.musicMode === "zen" ? 0.72 : 0.34;
       g.gain.setValueAtTime(0.0001, t);
       g.gain.linearRampToValueAtTime(peak, t + 0.012);
       g.gain.exponentialRampToValueAtTime(0.0001, t + tail);
       osc.connect(g);
       if (typeof this.ctx.createStereoPanner === "function") {
         const pan = this.ctx.createStereoPanner();
-        pan.pan.value = (beatInBar % 2 === 0 ? -1 : 1) * (this.musicMode === "zen" ? 0.34 : 0.24);
+        pan.pan.value = (beatInBar % 2 === 0 ? -1 : 1) * (this.musicMode === "zen" ? 0.38 : 0.28);
         g.connect(pan);
         pan.connect(this.musicFilter);
       } else {
         g.connect(this.musicFilter);
       }
-      if (this.shimmerSend && (this.musicMode === "zen" || this.musicFever || sectionB)) {
+      if (this.shimmerSend) {
         const send = this.ctx.createGain();
-        send.gain.value = this.musicMode === "zen" ? 0.36 : 0.22;
+        send.gain.value = this.musicMode === "zen" ? 0.42 : 0.28;
         g.connect(send);
         send.connect(this.shimmerSend);
       }

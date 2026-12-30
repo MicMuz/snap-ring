@@ -2,6 +2,12 @@
 
 All notable changes to **SNAP RING** are documented here. Every `.1` release ships a concrete feature or platform upgrade.
 
+## [5.5.0] — 2026-12-31
+- **Opening Sound & Full Soundtrack Overhaul:**
+  - Enabled `setMediaPlaybackRequiresUserGesture(false)` in `MainActivity.java` so Android launches immediately with audio + added global first-gesture unlock on web.
+  - Added lush 5-note `playStartupChime()` opening jingle triggered on game open.
+  - Significantly upgraded music fullness in `audio.js`: boosted overall music & WAV ambient bed levels, opened `musicFilter` cutoff (`4400–6800 Hz`), added crisp backbeat snare/clap on beats 2 & 6, routed kicks/snares/hi-hats past the lowpass filter for sparkle, added 3-voice chord pads, punchier bass groove, and stronger stereo melody.
+
 ## [5.4.1] — 2026-12-31
 - **Danger Line Raised to 9 Layers (`MAX_LAYERS = 9`):**
   - Increased board capacity from `7` to `9` stacked layers before Game Over (warning glow triggers at layer `8`).

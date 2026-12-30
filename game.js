@@ -3354,7 +3354,7 @@ const importSaveInput = document.getElementById("import-save-input");
 
 if (btnExportSave) {
   btnExportSave.addEventListener("click", () => {
-    const dump = { app: "snap-ring", version: "5.4.1", exportedAt: new Date().toISOString(), data: {} };
+    const dump = { app: "snap-ring", version: "5.5.0", exportedAt: new Date().toISOString(), data: {} };
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (k && k.startsWith("snapring_")) dump.data[k] = localStorage.getItem(k);
@@ -3785,6 +3785,13 @@ if (urlChallenge) {
   resetGame("endless");
 }
 requestAnimationFrame(loop);
+
+// Auto-start music + opening startup chime (works immediately on Android APK; unlocks on first touch on Web)
+const unlockOpeningAudio = () => sound.unlock(true);
+unlockOpeningAudio();
+window.addEventListener("pointerdown", unlockOpeningAudio, { once: true, capture: true });
+window.addEventListener("touchstart", unlockOpeningAudio, { once: true, capture: true });
+window.addEventListener("keydown", unlockOpeningAudio, { once: true, capture: true });
 
 // Register offline PWA Service Worker
 if ("serviceWorker" in navigator) {
