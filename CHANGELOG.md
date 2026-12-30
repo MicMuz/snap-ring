@@ -2,6 +2,12 @@
 
 All notable changes to **SNAP RING** are documented here. Every `.1` release ships a concrete feature or platform upgrade.
 
+## [5.3.0] — 2026-12-31
+- **Danger Line Glow, Hint Chime & Reduced-Motion Accessibility:**
+  - **Graphics (`game.js`):** Pulsing crimson Danger Line warning halo around `dangerR` whenever any sector reaches `MAX_LAYERS - 1` (excluded in Zen/Blitz).
+  - **Audio (`audio.js`, `game.js`):** Added crystalline two-note `playHint()` sparkle chime for Puzzle Hint feedback.
+  - **Accessibility & Polish (`style.css`):** Added `@media (prefers-reduced-motion: reduce)` support disabling intense looping animations/transitions for motion-sensitive players.
+
 ## [5.2.0] — 2026-12-31
 - **Deep Graphics, Sound, Animation & FX Polish Pass:**
   - **Floating Score Popups (`game.js`):** Added crisp dark halo outline (`strokeText`) + boosted glow blur so score popups pop cleanly over bright rings.

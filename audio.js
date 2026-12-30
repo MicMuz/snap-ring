@@ -1247,6 +1247,27 @@ class SoundEngine {
     osc.start(now);
     osc.stop(now + 0.15);
   }
+
+  playHint() {
+    this.vibrate(10);
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    [659.25, 987.77].forEach((f, idx) => {
+      const t = now + idx * 0.065;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.085, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.26);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      if (this.shimmerSend) g.connect(this.shimmerSend);
+      osc.start(t);
+      osc.stop(t + 0.28);
+    });
+  }
 }
 
 export const sound = new SoundEngine();

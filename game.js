@@ -2282,13 +2282,21 @@ function render(now, dt) {
     ctx.stroke();
   }
 
-  // Iter 2: Subtle recessed inner-rim ring around Danger Line boundary
+  // Subtle recessed inner-rim ring + pulsing Danger Line warning glow
   ctx.save();
   ctx.strokeStyle = "rgba(0, 0, 0, 0.28)";
   ctx.lineWidth = 4;
   ctx.beginPath();
   ctx.arc(cx, cy, dangerR + 3, 0, Math.PI * 2);
   ctx.stroke();
+  if (mode !== "zen" && mode !== "blitz" && maxOccupiedLayer() >= MAX_LAYERS - 1) {
+    const dp = 0.28 + 0.26 * Math.sin(now * 0.0085);
+    ctx.strokeStyle = `rgba(255, 77, 109, ${dp.toFixed(3)})`;
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, dangerR + 1, 0, Math.PI * 2);
+    ctx.stroke();
+  }
   ctx.restore();
 
   // Iter 7: Sector highlight flashes when segments pop or unlock
@@ -2995,7 +3003,8 @@ if (btnHint) {
   btnHint.addEventListener("click", () => {
     if (mode !== "puzzle") return;
     const stage = PUZZLE_STAGES[puzzleStageIdx] || PUZZLE_STAGES[0];
-    sound.playUiClick();
+    if (sound.playHint) sound.playHint();
+    else sound.playUiClick();
     // Pulse the sector that matches the bottom-most target color for quick visual guidance
     if (typeof sectorFlash !== "undefined" && Array.isArray(sectorFlash)) {
       const targetColor = board[0]?.[0]?.color ?? 0;

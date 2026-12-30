@@ -1330,6 +1330,30 @@ body.fever-active .phone-stage {
   transform: scale(0.95);
 }
 
+/* === v5.3 Accessibility & Reduced Motion Craft === */
+.ghost-btn,
+.icon-btn {
+  transition: transform 120ms ease, border-color 150ms ease, background-color 150ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .score-value.bump,
+  body.fever-active .fever-chip,
+  body.fever-active .phone-stage,
+  .pace-fill.beaten,
+  #xp-fill,
+  dialog[open],
+  dialog[open]::backdrop {
+    animation: none !important;
+  }
+  .toast,
+  .pace-fill,
+  .ghost-btn,
+  .icon-btn {
+    transition-duration: 0.01ms !important;
+  }
+}
+
 
 
 
