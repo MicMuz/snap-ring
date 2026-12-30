@@ -28,10 +28,10 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Install dependencies & run unit tests
+      - name: Install dependencies & run unit + smoke tests
         run: |
           npm ci
-          npm test
+          npm run test:all
 
       - name: Ensure Android SDK 35 is available
         run: |

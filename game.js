@@ -191,21 +191,29 @@ const modeEndlessBtn = document.getElementById("mode-endless");
 const modeDailyBtn = document.getElementById("mode-daily");
 const modeWeeklyBtn = document.getElementById("mode-weekly");
 const modeBlitzBtn = document.getElementById("mode-blitz");
+const modeRushBtn = document.getElementById("mode-rush");
 const modePuzzleBtn = document.getElementById("mode-puzzle");
 const modeZenBtn = document.getElementById("mode-zen");
+const btnHelp = document.getElementById("btn-help");
 const btnTheme = document.getElementById("btn-theme");
 const btnSound = document.getElementById("btn-sound");
 const btnMusic = document.getElementById("btn-music");
 const btnShapes = document.getElementById("btn-shapes");
+const btnHint = document.getElementById("btn-hint");
 const btnSettings = document.getElementById("btn-settings");
 const btnRestart = document.getElementById("btn-restart");
 const btnLeaderboard = document.getElementById("btn-leaderboard");
+
+const helpDialog = document.getElementById("help-dialog");
+const btnCloseHelp = document.getElementById("btn-close-help");
+const btnHelpGotit = document.getElementById("btn-help-gotit");
 
 const leaderboardDialog = document.getElementById("leaderboard-dialog");
 const btnCloseLb = document.getElementById("btn-close-lb");
 const lbTabEndless = document.getElementById("lb-tab-endless");
 const lbTabDaily = document.getElementById("lb-tab-daily");
 const lbTabWeekly = document.getElementById("lb-tab-weekly");
+const lbTabRush = document.getElementById("lb-tab-rush");
 const lbTabMilestones = document.getElementById("lb-tab-milestones");
 const lbTabStats = document.getElementById("lb-tab-stats");
 const lbTabPuzzles = document.getElementById("lb-tab-puzzles");
@@ -294,6 +302,7 @@ let bestEndless = Number(localStorage.getItem("snapring_best_endless") || 0);
 let bestDaily = Number(localStorage.getItem("snapring_best_daily_" + getTodayKey()) || 0);
 let bestWeekly = Number(localStorage.getItem("snapring_best_weekly_" + getWeekKey()) || 0);
 let bestBlitz = Number(localStorage.getItem("snapring_best_blitz") || 0);
+let bestRush = Number(localStorage.getItem("snapring_best_rush") || 0);
 let blitzTimer = BLITZ_SECONDS;
 
 // Friend Challenge Link state (?challenge=SEED&score=2450)
@@ -330,6 +339,26 @@ let selectedCoreSkin = localStorage.getItem("snapring_core_skin") || "classic";
 let lbViewMode = "endless";
 let playerName = (localStorage.getItem("snapring_player_name") || "YOU").slice(0, 12);
 playerNameInput.value = playerName;
+
+// v2.6 Custom Player Badge for Leaderboards
+const PLAYER_BADGES = [
+  { id: "none", icon: "✦", label: "Classic" },
+  { id: "rocket", icon: "🚀", label: "Rocket" },
+  { id: "crown", icon: "👑", label: "Crown" },
+  { id: "bolt", icon: "⚡", label: "Volt" },
+  { id: "gem", icon: "💎", label: "Prism" },
+  { id: "fire", icon: "🔥", label: "Blaze" }
+];
+let selectedBadge = localStorage.getItem("snapring_player_badge") || "none";
+const badgeChoicesEl = document.getElementById("badge-choices");
+function displayPlayerName(rawName) {
+  const b = PLAYER_BADGES.find((x) => x.id === selectedBadge);
+  return b && b.id !== "none" ? `${b.icon} ${rawName}` : rawName;
+}
+
+// v2.5 Consecutive Scoring Streak Tracker
+let currentRunStreak = 0;
+let bestRunStreak = Number(localStorage.getItem("snapring_best_streak") || 0);
 
 function loadStats() {
   try {
@@ -593,11 +622,30 @@ function spawnIncoming(isFirst = false) {
     }
   }
 
-  // Special Twist Rings & Golden Boss Rings (Endless & Weekly, starting Ring 7+)
+  // Boss Rush mode: back-to-back Bomb & Golden Boss rings!
   let twist = null;
   let bombSector = -1;
   let isBoss = false;
-  if (!isFirst && (mode === "endless" || mode === "weekly") && ringsSnapped >= 6) {
+  if (mode === "rush") {
+    bombSector = Math.floor(rng() * SECTORS);
+    locks[bombSector] = false;
+    twist = "bomb";
+    if ((ringsSnapped + 1) % 3 === 0 || isFirst) {
+      isBoss = true;
+      for (let k = 0; k < 2; k++) {
+        const slot = (bombSector + 2 + k * 2) % SECTORS;
+        if (colors[slot] !== WILD) locks[slot] = true;
+      }
+      if (!isFirst) {
+        showMilestoneBanner("👑", `BOSS WAVE ${Math.floor((ringsSnapped + 1) / 3) + 1}`, "Bomb + Double Locks • Stay Sharp!");
+        if (sound.playBossAppear) sound.playBossAppear();
+        flashColor = "#FFD166";
+        flashAlpha = 0.24;
+      }
+    } else if (ringsSnapped % 2 === 1) {
+      dir = -dir;
+    }
+  } else if (!isFirst && (mode === "endless" || mode === "weekly") && ringsSnapped >= 6) {
     if ((ringsSnapped + 1) % 25 === 0) {
       isBoss = true;
       twist = "bomb";
@@ -682,7 +730,9 @@ function updateHUD() {
         ? bestWeekly
         : mode === "blitz"
           ? bestBlitz
-          : bestEndless;
+          : mode === "rush"
+            ? bestRush
+            : bestEndless;
   bestEl.textContent = best.toLocaleString();
   maxComboEl.textContent = `${maxCascade}×`;
 
@@ -695,6 +745,9 @@ function updateHUD() {
   } else if (mode === "blitz") {
     ringStatusEl.textContent = `⏱ ${Math.ceil(blitzTimer)}s`;
     nextPerkEl.textContent = `RING ${ringsSnapped + 1}`;
+  } else if (mode === "rush") {
+    ringStatusEl.textContent = `👑 RUSH ${ringsSnapped + 1}`;
+    nextPerkEl.textContent = `WAVE ${Math.floor(ringsSnapped / 3) + 1}`;
   } else if (mode === "puzzle") {
     const stage = PUZZLE_STAGES[puzzleStageIdx] || PUZZLE_STAGES[0];
     const left = Math.max(0, stage.maxMoves - ringsSnapped);
@@ -717,7 +770,7 @@ function updateHUD() {
   // Live Ghost Rival / Personal Best Pace Bar
   if (paceBarWrap && paceFill && paceLabel) {
     const target = challengeTarget > 0 && mode === "endless" ? challengeTarget : best;
-    const showPace = (mode === "endless" || mode === "blitz") && target > 0;
+    const showPace = (mode === "endless" || mode === "blitz" || mode === "rush") && target > 0;
     paceBarWrap.hidden = !showPace;
     if (showPace) {
       const pct = Math.min(100, Math.round((score / target) * 100));
@@ -727,6 +780,9 @@ function updateHUD() {
       const prefix = challengeTarget > 0 && mode === "endless" ? "RIVAL" : "PB";
       paceLabel.textContent = beaten ? `🏆 ${prefix} BEATEN!` : `${prefix} ${target.toLocaleString()} (${pct}%)`;
     }
+  }
+  if (btnHint) {
+    btnHint.hidden = mode !== "puzzle" || state !== "playing";
   }
   if (btnUndo) {
     btnUndo.hidden = mode !== "puzzle" || puzzleHistory.length === 0 || state !== "playing";
@@ -1216,8 +1272,19 @@ function clearOuterLayers(count = 2) {
 }
 
 function finishTurn() {
-  // Update Fever Streak
+  // Update Fever Streak & v2.5 Run Streak Milestones
   if (scoredThisTurn) {
+    currentRunStreak += 1;
+    if (currentRunStreak > bestRunStreak) {
+      bestRunStreak = currentRunStreak;
+      localStorage.setItem("snapring_best_streak", String(bestRunStreak));
+    }
+    if (currentRunStreak === 5 || currentRunStreak === 10 || currentRunStreak === 25) {
+      const bonus = currentRunStreak * 100;
+      score += bonus;
+      spawnFloater(cx, cy - coreRadius - 56, `⚡ ${currentRunStreak}× STREAK +${bonus}`, "#38BDF8", 19);
+      showToast(`⚡ ${currentRunStreak}-Ring Scoring Streak! +${bonus} bonus`);
+    }
     if (feverTimer > 0) {
       feverTimer = Math.min(FEVER_DURATION, feverTimer + 2.5);
     } else {
@@ -1235,6 +1302,7 @@ function finishTurn() {
       }
     }
   } else {
+    currentRunStreak = 0;
     popStreak = 0;
   }
 
@@ -1381,14 +1449,18 @@ function getRivals(targetMode) {
       ? `DAILY-RIVALS-${getTodayKey()}`
       : targetMode === "weekly"
         ? `WEEKLY-RIVALS-${getWeekKey()}`
-        : "ENDLESS-RIVALS-W1";
+        : targetMode === "rush"
+          ? "RUSH-RIVALS-V3"
+          : "ENDLESS-RIVALS-W1";
   const r = mulberry32(hashString(seedKey));
   const baseScores =
     targetMode === "daily"
       ? [6400, 5100, 4200, 3300, 2450, 1750, 1100]
       : targetMode === "weekly"
         ? [16500, 13200, 10400, 8100, 5900, 4100, 2400]
-        : [12500, 9200, 6800, 4900, 3200, 1900, 950];
+        : targetMode === "rush"
+          ? [18000, 14500, 11200, 8500, 6200, 4100, 2300]
+          : [12500, 9200, 6800, 4900, 3200, 1900, 950];
 
   return baseScores.map((base, idx) => {
     const jitter = Math.round((r() - 0.5) * 450);
@@ -1410,6 +1482,7 @@ function getRivals(targetMode) {
 function getLbStorageKey(targetMode) {
   if (targetMode === "daily") return `snapring_lb_daily_${getTodayKey()}`;
   if (targetMode === "weekly") return `snapring_lb_weekly_${getWeekKey()}`;
+  if (targetMode === "rush") return "snapring_lb_rush";
   return "snapring_lb_endless";
 }
 
@@ -1424,6 +1497,10 @@ function loadPersonalRuns(targetMode) {
 
 function recordRunToLeaderboard(targetMode, runScore, runCombo, runRings) {
   if (runScore <= 0) return null;
+  if (targetMode === "rush" && runScore > bestRush) {
+    bestRush = runScore;
+    localStorage.setItem("snapring_best_rush", String(bestRush));
+  }
   const runs = loadPersonalRuns(targetMode);
   const entry = {
     name: playerName || "YOU",
@@ -1454,7 +1531,11 @@ function recordRunToLeaderboard(targetMode, runScore, runCombo, runRings) {
 }
 
 function getCombinedLeaderboard(targetMode) {
-  const personal = loadPersonalRuns(targetMode).map((x) => ({ ...x, name: playerName || x.name, isYou: true }));
+  const personal = loadPersonalRuns(targetMode).map((x) => ({
+    ...x,
+    name: displayPlayerName(playerName || x.name),
+    isYou: true
+  }));
   const rivals = getRivals(targetMode);
   return [...personal, ...rivals].sort((a, b) => b.score - a.score).slice(0, 10);
 }
@@ -1465,6 +1546,7 @@ function renderLeaderboard(targetMode = lbViewMode) {
     [lbTabEndless, "endless"],
     [lbTabDaily, "daily"],
     [lbTabWeekly, "weekly"],
+    [lbTabRush, "rush"],
     [lbTabPuzzles, "puzzles"],
     [lbTabMilestones, "milestones"],
     [lbTabStats, "stats"]
@@ -1556,6 +1638,8 @@ function renderLeaderboard(targetMode = lbViewMode) {
       ["Biggest Cascade", `${stats.biggestCascade}×`],
       ["Core Clears", String(stats.coreClears)],
       ["Clutch Saves", String(stats.clutchSaves)],
+      ["Best Streak", `${bestRunStreak}×`],
+      ["Boss Rush Best", bestRush.toLocaleString()],
       ["Daily Wins", String(stats.dailyWins)],
       ["Weekly Wins", String(stats.weeklyWins)]
     ];
@@ -2670,6 +2754,7 @@ function setActiveMode(nextMode, force = false) {
     [modeDailyBtn, "daily"],
     [modeWeeklyBtn, "weekly"],
     [modeBlitzBtn, "blitz"],
+    [modeRushBtn, "rush"],
     [modePuzzleBtn, "puzzle"],
     [modeZenBtn, "zen"]
   ];
@@ -2684,6 +2769,7 @@ function setActiveMode(nextMode, force = false) {
   if (nextMode === "daily") showToast(`📅 Daily Ring #${getTodayKey()}`);
   if (nextMode === "weekly") showToast(`🏆 Weekly Challenge ${getWeekKey()} — 50 Rings!`);
   if (nextMode === "blitz") showToast("⏱ Blitz 60s — Cascades add +2s!");
+  if (nextMode === "rush") showToast("👑 Boss Rush — Back-to-back Bomb & Boss Rings!");
   if (nextMode === "puzzle") {
     const stage = PUZZLE_STAGES[puzzleStageIdx] || PUZZLE_STAGES[0];
     showToast(`🧩 Stage ${stage.id}: ${stage.title} — ${stage.hint}`);
@@ -2695,8 +2781,43 @@ modeEndlessBtn.addEventListener("click", () => setActiveMode("endless"));
 modeDailyBtn.addEventListener("click", () => setActiveMode("daily"));
 modeWeeklyBtn.addEventListener("click", () => setActiveMode("weekly"));
 modeBlitzBtn.addEventListener("click", () => setActiveMode("blitz"));
+if (modeRushBtn) modeRushBtn.addEventListener("click", () => setActiveMode("rush"));
 if (modePuzzleBtn) modePuzzleBtn.addEventListener("click", () => setActiveMode("puzzle"));
 modeZenBtn.addEventListener("click", () => setActiveMode("zen"));
+
+if (btnHint) {
+  btnHint.addEventListener("click", () => {
+    if (mode !== "puzzle") return;
+    const stage = PUZZLE_STAGES[puzzleStageIdx] || PUZZLE_STAGES[0];
+    sound.playUiClick();
+    // Pulse the sector that matches the bottom-most target color for quick visual guidance
+    if (typeof sectorFlash !== "undefined" && Array.isArray(sectorFlash)) {
+      const targetColor = board[0]?.[0]?.color ?? 0;
+      let hit = 0;
+      for (let s = 0; s < SECTORS; s++) {
+        if (board[s]?.[0]?.color === targetColor) {
+          sectorFlash[s] = 1.0;
+          hit = s;
+        }
+      }
+      if (hit === 0) sectorFlash[0] = 1.0;
+    }
+    showToast(`💡 ${stage.hint}`);
+  });
+}
+
+if (btnHelp && helpDialog) {
+  btnHelp.addEventListener("click", () => {
+    sound.playUiClick();
+    helpDialog.showModal();
+  });
+}
+if (btnCloseHelp && helpDialog) {
+  btnCloseHelp.addEventListener("click", () => helpDialog.close("close"));
+}
+if (btnHelpGotit && helpDialog) {
+  btnHelpGotit.addEventListener("click", () => helpDialog.close("ok"));
+}
 
 btnShapes.addEventListener("click", () => {
   showShapes = !showShapes;
@@ -2745,7 +2866,7 @@ btnRestart.addEventListener("click", () => {
 
 btnLeaderboard.addEventListener("click", () => {
   sound.playUiClick();
-  const initialTab = mode === "zen" ? "endless" : mode;
+  const initialTab = mode === "zen" || mode === "blitz" ? "endless" : mode === "puzzle" ? "puzzles" : mode;
   renderLeaderboard(initialTab);
   leaderboardDialog.showModal();
 });
@@ -2755,6 +2876,7 @@ btnCloseLb.addEventListener("click", () => leaderboardDialog.close("close"));
 lbTabEndless.addEventListener("click", () => renderLeaderboard("endless"));
 lbTabDaily.addEventListener("click", () => renderLeaderboard("daily"));
 lbTabWeekly.addEventListener("click", () => renderLeaderboard("weekly"));
+if (lbTabRush) lbTabRush.addEventListener("click", () => renderLeaderboard("rush"));
 if (lbTabPuzzles) lbTabPuzzles.addEventListener("click", () => renderLeaderboard("puzzles"));
 lbTabMilestones.addEventListener("click", () => renderLeaderboard("milestones"));
 lbTabStats.addEventListener("click", () => renderLeaderboard("stats"));
@@ -2883,9 +3005,30 @@ if (btnUndo) {
   });
 }
 
+function renderBadgeChoices() {
+  if (!badgeChoicesEl) return;
+  badgeChoicesEl.innerHTML = "";
+  PLAYER_BADGES.forEach((b) => {
+    const active = selectedBadge === b.id;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `skin-card${active ? " active" : ""}`;
+    btn.innerHTML = `<strong>${b.icon} ${b.label}</strong><span>${active ? "Equipped" : "Tap to equip"}</span>`;
+    btn.addEventListener("click", () => {
+      selectedBadge = b.id;
+      localStorage.setItem("snapring_player_badge", b.id);
+      sound.playUiClick();
+      renderBadgeChoices();
+      showToast(`${b.icon} Badge: ${b.label}`);
+    });
+    badgeChoicesEl.appendChild(btn);
+  });
+}
+
 btnSettings.addEventListener("click", () => {
   sound.playUiClick();
   renderThemeChoices();
+  renderBadgeChoices();
   renderCoreSkinChoices();
   settingsDialog.showModal();
 });
@@ -3110,6 +3253,7 @@ function restoreSavedRun() {
       [modeDailyBtn, "daily"],
       [modeWeeklyBtn, "weekly"],
       [modeBlitzBtn, "blitz"],
+      [modeRushBtn, "rush"],
       [modePuzzleBtn, "puzzle"],
       [modeZenBtn, "zen"]
     ];
@@ -3209,6 +3353,10 @@ let lastBackPress = 0;
 const capApp = window.Capacitor?.Plugins?.App;
 if (capApp && typeof capApp.addListener === "function") {
   capApp.addListener("backButton", () => {
+    if (helpDialog && helpDialog.open) {
+      helpDialog.close("back");
+      return;
+    }
     if (settingsDialog.open) {
       settingsDialog.close("back");
       return;

@@ -1,0 +1,40 @@
+# Changelog
+
+All notable changes to **SNAP RING** are documented here. Every `.1` release ships a concrete feature or platform upgrade.
+
+## [3.0.0] — 2026-12-30
+- Flagship release bumping package, PWA manifest, Service Worker (`snap-ring-v17`), and Android `versionCode 3` / `versionName "3.0.0"`.
+- Full automated verification pass (unit tests, smoke checks, headless browser check, and 29 MB APK build).
+
+## [2.9.0] — 2026-12-30
+- Added tagged release Android App Bundle (`.aab`) CI workflow ([build-aab.yml](.github/workflows/build-aab.yml)) with env-var signing support for Google Play.
+
+## [2.8.0] — 2026-12-30
+- Added automated smoke test suite (`tests/smoke-check.mjs`) validating JSON configs, DOM ID references, Service Worker assets, and studio WAV stems; wired `npm run test:all` into CI.
+
+## [2.7.0] — 2026-12-30
+- Added Play Store Launch Kit ([store/LISTING.md](store/LISTING.md)), 1024×500 feature graphic, and real mobile UI screenshots under `store/screenshots/`.
+
+## [2.6.0] — 2026-12-30
+- Added **Custom Player Badge / Avatar Picker** in Settings (Classic, Rocket, Crown, Volt, Prism, Blaze) displayed alongside your tag on leaderboards.
+
+## [2.5.0] — 2026-12-30
+- Added **Consecutive Scoring Streak Tracker & Milestone Bonuses** (bonus points + floaters at 5×, 10×, and 25× streaks) plus **Best Streak** and **Boss Rush Best** tiles in Stats.
+
+## [2.4.0] — 2026-12-30
+- Added **How-to-Play Visual Guide Modal** (`#btn-help` / `#help-dialog`) explaining controls, Wild Prism, Bomb Arc, Lock Ice, Boss Rings, and Fever Mode.
+
+## [2.3.0] — 2026-12-30
+- Added **Interactive Puzzle Hint** (`#btn-hint`) in Puzzle mode to pulse the matching target sector and display the stage clue.
+
+## [2.2.0] — 2026-12-30
+- Added **Boss Rush Mode** (`#mode-rush`) with back-to-back Bomb & Golden Boss waves, persistent high score, and dedicated **Rush** leaderboard tab.
+
+## [2.1.0] — 2026-12-30
+- Added Puzzle Pack #2 (**24 stages total**), rotating **Daily Puzzle**, 1-tap **Puzzle Undo**, live **PB/Rival Pace Bar**, **Quick Theme Picker grid**, and **6 seamless stereo WAV soundtrack stems** (25 MB real audio; 29 MB APK).
+
+## [2.0.0] — 2026-12-30
+- Added **12-stage Puzzle Pack**, **WebM Replay Clip Export**, cached theme colors for steady 60 FPS, and `MAX_PARTICLES = 140` cap.
+
+## [1.x] — 2026-12-30
+- Core 6-sector concentric ring cascade gameplay, Endless / Daily / Weekly / Blitz 60s / Zen modes, adaptive procedural music & SFX, 7 themes, Core Skins, Friend Challenges, accessibility toggles, mid-run auto-save, Capacitor plugins, unit tests, and automated CI builds.

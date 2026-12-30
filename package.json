@@ -1,11 +1,13 @@
 {
   "name": "snap-ring",
-  "version": "1.0.0",
+  "version": "3.0.0",
   "description": "SNAP RING — One-Tap Concentric Ring Cascade Puzzle for Android & Web",
   "type": "module",
   "private": true,
   "scripts": {
     "test": "node --test tests/game-core.test.mjs",
+    "test:smoke": "node tests/smoke-check.mjs",
+    "test:all": "npm test && npm run test:smoke",
     "build:web": "node scripts/copy-web.mjs",
     "android:sync": "npm run build:web && npx cap sync android",
     "android:open": "npx cap open android"

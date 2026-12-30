@@ -32,9 +32,11 @@
           <button type="button" class="pill" id="mode-daily" aria-pressed="false">Daily</button>
           <button type="button" class="pill" id="mode-weekly" aria-pressed="false">Weekly</button>
           <button type="button" class="pill" id="mode-blitz" aria-pressed="false">Blitz</button>
+          <button type="button" class="pill" id="mode-rush" aria-pressed="false">Rush</button>
           <button type="button" class="pill" id="mode-puzzle" aria-pressed="false">Puzzle</button>
           <button type="button" class="pill" id="mode-zen" aria-pressed="false">Zen</button>
         </div>
+        <button type="button" class="icon-btn" id="btn-help" aria-label="How to play" title="How to Play">?</button>
         <button type="button" class="icon-btn" id="btn-leaderboard" aria-label="Open leaderboard" title="Leaderboard">🏆</button>
         <button type="button" class="icon-btn" id="btn-theme" aria-label="Switch theme" title="Switch Theme">🎨</button>
         <button type="button" class="icon-btn" id="btn-sound" aria-label="Toggle sound" aria-pressed="true" title="Toggle Sound">🔊</button>
@@ -83,6 +85,7 @@
         <span class="combo-val" id="max-combo-val">1×</span>
       </div>
       <div class="bottom-actions">
+        <button type="button" class="ghost-btn" id="btn-hint" hidden title="Show puzzle hint">💡 Hint</button>
         <button type="button" class="ghost-btn" id="btn-undo" hidden title="Undo last puzzle tap">↶ Undo</button>
         <button type="button" class="ghost-btn active" id="btn-music" aria-pressed="true" title="Toggle background music">♪ Music</button>
         <button type="button" class="ghost-btn" id="btn-shapes" aria-pressed="false" title="Toggle colorblind pattern shapes">◆ Shapes</button>
@@ -170,6 +173,7 @@
           <button type="button" class="pill active" id="lb-tab-endless" aria-pressed="true">Endless</button>
           <button type="button" class="pill" id="lb-tab-daily" aria-pressed="false">Daily</button>
           <button type="button" class="pill" id="lb-tab-weekly" aria-pressed="false">Weekly</button>
+          <button type="button" class="pill" id="lb-tab-rush" aria-pressed="false">Rush</button>
           <button type="button" class="pill" id="lb-tab-milestones" aria-pressed="false">Goals</button>
           <button type="button" class="pill" id="lb-tab-stats" aria-pressed="false">Stats</button>
           <button type="button" class="pill" id="lb-tab-puzzles" aria-pressed="false">Puzzles</button>
@@ -246,8 +250,61 @@
       </div>
 
       <div class="settings-section">
+        <span class="eyebrow">PLAYER BADGE (LEADERBOARD)</span>
+        <div class="skin-grid" id="badge-choices"></div>
+      </div>
+
+      <div class="settings-section">
         <span class="eyebrow">CORE SKINS (DAILY STREAK)</span>
         <div class="skin-grid" id="core-skin-choices"></div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native Modal Dialog: How to Play / Ring Mechanics Legend -->
+  <dialog id="help-dialog" aria-labelledby="help-title" closedby="any">
+    <div class="dialog-card">
+      <div class="dialog-head">
+        <div>
+          <span class="eyebrow">GUIDE</span>
+          <h1 id="help-title">How to Play</h1>
+        </div>
+        <button type="button" class="icon-btn" id="btn-close-help" aria-label="Close guide">✕</button>
+      </div>
+      <div class="settings-section">
+        <div class="milestone-row done">
+          <span class="milestone-icon">👆</span>
+          <span class="milestone-body"><strong>One-Tap Snap &amp; Hold-to-Aim</strong><span>Tap anywhere to drop the spinning ring. Hold briefly to slow spin.</span></span>
+          <span class="milestone-status">CORE</span>
+        </div>
+        <div class="milestone-row">
+          <span class="milestone-icon">🌈</span>
+          <span class="milestone-body"><strong>Wild Prism Arc</strong><span>Matches any adjacent color to bridge massive cascades.</span></span>
+          <span class="milestone-status">WILD</span>
+        </div>
+        <div class="milestone-row">
+          <span class="milestone-icon">💣</span>
+          <span class="milestone-body"><strong>Bomb Arc</strong><span>Matching it blasts a 3×3 cylindrical area across sectors.</span></span>
+          <span class="milestone-status">BLAST</span>
+        </div>
+        <div class="milestone-row">
+          <span class="milestone-icon">🔒</span>
+          <span class="milestone-body"><strong>Locked Ice Arc</strong><span>Cracks on first match, clears on the next.</span></span>
+          <span class="milestone-status">2-HIT</span>
+        </div>
+        <div class="milestone-row">
+          <span class="milestone-icon">👑</span>
+          <span class="milestone-body"><strong>Boss Ring (Rush Mode)</strong><span>Golden ring combining Bomb Arc + Double Locks for huge bonuses!</span></span>
+          <span class="milestone-status">BOSS</span>
+        </div>
+        <div class="milestone-row">
+          <span class="milestone-icon">🔥</span>
+          <span class="milestone-body"><strong>Fever Mode (2× Score)</strong><span>Score 3 turns in a row to ignite Fever + boost music tempo.</span></span>
+          <span class="milestone-status">2×</span>
+        </div>
+      </div>
+      <div class="dialog-actions" style="margin-top: 14px;">
+        <button type="button" class="primary-btn" id="btn-help-gotit">Got It!</button>
       </div>
     </div>
   </dialog>
