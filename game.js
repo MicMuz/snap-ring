@@ -9,7 +9,15 @@ const SECTORS = 6;
 const SECTOR_ANGLE = (Math.PI * 2) / SECTORS;
 const MAX_LAYERS = 7; // Danger line at layer 7
 const DAILY_TOTAL_RINGS = 25;
+const WEEKLY_TOTAL_RINGS = 50;
 const WILD = -1;
+
+const CORE_SKINS = [
+  { id: "classic", name: "Classic Core", icon: "◯", reqStreak: 0 },
+  { id: "star", name: "Pulsing Star", icon: "✦", reqStreak: 3 },
+  { id: "compass", name: "Compass Ring", icon: "🧭", reqStreak: 7 },
+  { id: "lotus", name: "Lotus Bloom", icon: "❀", reqStreak: 14 }
+];
 
 const THEMES = {
   neon: {
@@ -162,13 +170,22 @@ const feverChipEl = document.getElementById("fever-chip");
 const feverPipsEl = document.getElementById("fever-pips");
 const feverLabelEl = document.getElementById("fever-label");
 
+function getWeekKey() {
+  const d = new Date();
+  const oneJan = new Date(d.getFullYear(), 0, 1);
+  const week = Math.ceil(((d - oneJan) / 86400000 + oneJan.getDay() + 1) / 7);
+  return `${d.getFullYear()}-W${String(week).padStart(2, "0")}`;
+}
+
 const modeEndlessBtn = document.getElementById("mode-endless");
 const modeDailyBtn = document.getElementById("mode-daily");
+const modeWeeklyBtn = document.getElementById("mode-weekly");
 const modeZenBtn = document.getElementById("mode-zen");
 const btnTheme = document.getElementById("btn-theme");
 const btnSound = document.getElementById("btn-sound");
 const btnMusic = document.getElementById("btn-music");
 const btnShapes = document.getElementById("btn-shapes");
+const btnSettings = document.getElementById("btn-settings");
 const btnRestart = document.getElementById("btn-restart");
 const btnLeaderboard = document.getElementById("btn-leaderboard");
 
@@ -176,7 +193,9 @@ const leaderboardDialog = document.getElementById("leaderboard-dialog");
 const btnCloseLb = document.getElementById("btn-close-lb");
 const lbTabEndless = document.getElementById("lb-tab-endless");
 const lbTabDaily = document.getElementById("lb-tab-daily");
+const lbTabWeekly = document.getElementById("lb-tab-weekly");
 const lbTabMilestones = document.getElementById("lb-tab-milestones");
+const lbTabStats = document.getElementById("lb-tab-stats");
 const nameInputWrap = document.getElementById("name-input-wrap");
 const streakBannerEl = document.getElementById("streak-banner");
 const streakBannerText = document.getElementById("streak-banner-text");
@@ -184,6 +203,14 @@ const streakFreezeBadge = document.getElementById("streak-freeze-badge");
 const playerNameInput = document.getElementById("player-name-input");
 const lbListEl = document.getElementById("lb-list");
 const lbFooterNote = document.getElementById("lb-footer-note");
+
+const settingsDialog = document.getElementById("settings-dialog");
+const btnCloseSettings = document.getElementById("btn-close-settings");
+const sfxVolumeInput = document.getElementById("sfx-volume");
+const sfxVolumeVal = document.getElementById("sfx-volume-val");
+const musicVolumeInput = document.getElementById("music-volume");
+const musicVolumeVal = document.getElementById("music-volume-val");
+const coreSkinChoicesEl = document.getElementById("core-skin-choices");
 
 const perkDialog = document.getElementById("perk-dialog");
 const perkChoicesEl = document.getElementById("perk-choices");
@@ -204,16 +231,17 @@ const toastEl = document.getElementById("toast");
 
 /* === Game State === */
 let themeIdx = 0;
-let mode = "endless"; // "endless" | "daily"
+let mode = "endless"; // "endless" | "daily" | "weekly" | "zen"
 let rng = Math.random;
 
-let board = []; // Array of 6 columns: board[sector] = [{ color, curLayer, scale, flash }]
-let incoming = null; // { colors: [6], angle, omega, radiusLayer }
+let board = []; // Array of 6 columns: board[sector] = [{ color, curLayer, scale, flash, locked, bomb }]
+let incoming = null; // { colors: [6], locks: [6], angle, omega, radiusLayer, twist, bombSector }
 let state = "playing"; // "playing" | "animating" | "perk" | "gameover"
 
 let score = 0;
 let bestEndless = Number(localStorage.getItem("snapring_best_endless") || 0);
 let bestDaily = Number(localStorage.getItem("snapring_best_daily_" + getTodayKey()) || 0);
+let bestWeekly = Number(localStorage.getItem("snapring_best_weekly_" + getWeekKey()) || 0);
 
 let ringsSnapped = 0;
 let maxCascade = 1;
@@ -231,9 +259,41 @@ let popStreak = 0; // Consecutive scoring snaps (3 ignites Fever Mode!)
 let feverTimer = 0; // Seconds remaining in Fever Mode (max 10)
 const FEVER_DURATION = 10;
 let scoredThisTurn = false;
+let slowMoTimer = 0; // Brief slow-mo pop on Clutch Save
+let clutchArmed = false; // True if player snapped while 1 ring from Danger Line
+let clutchAwardedThisTurn = false;
+let selectedCoreSkin = localStorage.getItem("snapring_core_skin") || "classic";
 let lbViewMode = "endless";
 let playerName = (localStorage.getItem("snapring_player_name") || "YOU").slice(0, 12);
 playerNameInput.value = playerName;
+
+function loadStats() {
+  try {
+    return (
+      JSON.parse(localStorage.getItem("snapring_stats") || "null") || {
+        totalRings: 0,
+        biggestCascade: 1,
+        coreClears: 0,
+        clutchSaves: 0,
+        dailyWins: 0,
+        weeklyWins: 0
+      }
+    );
+  } catch {
+    return {
+      totalRings: 0,
+      biggestCascade: 1,
+      coreClears: 0,
+      clutchSaves: 0,
+      dailyWins: 0,
+      weeklyWins: 0
+    };
+  }
+}
+let stats = loadStats();
+function saveStats() {
+  localStorage.setItem("snapring_stats", JSON.stringify(stats));
+}
 
 // Persistent Milestones & Daily Streak
 let unlockedMilestones = new Set(
@@ -355,13 +415,18 @@ function getActiveColorCount() {
     if (ringsSnapped < 15) return 4;
     return 5;
   }
+  if (mode === "weekly") {
+    if (ringsSnapped < 8) return 4;
+    return 5;
+  }
   if (score < 450) return 3;
   if (score < 1400) return 4;
   return 5;
 }
 
 function getSpinSpeed() {
-  const base = 0.85 + Math.min(ringsSnapped * 0.028, 1.35);
+  const modeBoost = mode === "weekly" ? 1.18 : 1;
+  const base = (0.85 + Math.min(ringsSnapped * 0.028, 1.35)) * modeBoost;
   return activePerks.has("slow") ? base * 0.78 : base;
 }
 
@@ -407,16 +472,37 @@ function generateRingColors(isFirstOnboarding = false) {
 }
 
 function spawnIncoming(isFirst = false) {
-  const dir = ringsSnapped % 2 === 0 ? 1 : -1;
+  let dir = ringsSnapped % 2 === 0 ? 1 : -1;
   const colors = generateRingColors(isFirst);
   const locks = new Array(SECTORS).fill(false);
 
-  // Locked segments: start appearing from Ring 5+ (1-2 armored arcs)
-  if (!isFirst && ringsSnapped >= 4 && ringsSnapped % 2 === 0) {
-    const lockCount = ringsSnapped >= 14 ? 2 : 1;
+  // Locked segments: start appearing from Ring 5+ (extra frequent in Weekly Challenge!)
+  const lockEvery = mode === "weekly" ? 1 : 2;
+  if (!isFirst && ringsSnapped >= 4 && ringsSnapped % lockEvery === 0) {
+    const lockCount = mode === "weekly" && ringsSnapped >= 10 ? 2 : ringsSnapped >= 14 ? 2 : 1;
     for (let k = 0; k < lockCount; k++) {
       const slot = Math.floor(rng() * SECTORS);
       if (colors[slot] !== WILD) locks[slot] = true;
+    }
+  }
+
+  // Special Twist Rings (Endless & Weekly, starting Ring 7+)
+  let twist = null;
+  let bombSector = -1;
+  if (!isFirst && (mode === "endless" || mode === "weekly") && ringsSnapped >= 6) {
+    const roll = rng();
+    if ((ringsSnapped + 1) % 10 === 0 || roll < 0.08) {
+      twist = "bomb";
+      bombSector = Math.floor(rng() * SECTORS);
+      locks[bombSector] = false;
+      showToast("💣 Bomb Arc Ring!");
+    } else if ((ringsSnapped + 1) % 12 === 0) {
+      twist = "reverse";
+      dir = -dir;
+      showToast("⇄ Reverse Spin!");
+    } else if ((ringsSnapped + 1) % 15 === 0) {
+      twist = "ghost";
+      showToast("👻 Ghost Ring!");
     }
   }
 
@@ -430,6 +516,8 @@ function spawnIncoming(isFirst = false) {
   incoming = {
     colors,
     locks,
+    twist,
+    bombSector,
     angle: isFirst ? SECTOR_ANGLE * 1.5 : rng() * Math.PI * 2,
     omega: getSpinSpeed() * dir,
     radiusLayer: MAX_LAYERS + 1.15
@@ -451,13 +539,16 @@ function maxOccupiedLayer() {
 
 function updateHUD() {
   scoreEl.textContent = score.toLocaleString();
-  const best = mode === "daily" ? bestDaily : bestEndless;
+  const best = mode === "daily" ? bestDaily : mode === "weekly" ? bestWeekly : bestEndless;
   bestEl.textContent = best.toLocaleString();
   maxComboEl.textContent = `${maxCascade}×`;
 
   if (mode === "daily") {
     ringStatusEl.textContent = `DAILY ${Math.min(ringsSnapped + 1, DAILY_TOTAL_RINGS)}/${DAILY_TOTAL_RINGS}`;
     nextPerkEl.textContent = dailyStreak.count > 0 ? `🔥 ${dailyStreak.count}D` : getTodayKey().slice(5);
+  } else if (mode === "weekly") {
+    ringStatusEl.textContent = `WEEKLY ${Math.min(ringsSnapped + 1, WEEKLY_TOTAL_RINGS)}/${WEEKLY_TOTAL_RINGS}`;
+    nextPerkEl.textContent = `${getWeekKey().slice(5)} • 2×🔒`;
   } else if (mode === "zen") {
     ringStatusEl.textContent = `ZEN RING ${ringsSnapped + 1}`;
     nextPerkEl.textContent = "NO FAIL ∞";
@@ -490,10 +581,7 @@ function updateHUD() {
   feverLabelEl.textContent = isFever ? `🔥 2× ${Math.ceil(feverTimer)}s` : "FEVER";
 
   // Keep adaptive music locked to game mode, fever, danger, and dialogs
-  let highest = 0;
-  for (let s = 0; s < SECTORS; s++) {
-    if (board[s].length > highest) highest = board[s].length;
-  }
+  const highest = maxOccupiedLayer();
   const inDanger = mode !== "zen" && highest >= MAX_LAYERS - 1;
   sound.setMusicState({
     mode,
@@ -506,7 +594,12 @@ function updateHUD() {
 /* === Initialization === */
 function resetGame(newMode = mode) {
   mode = newMode;
-  rng = mode === "daily" ? mulberry32(hashString("SNAPRING-" + getTodayKey())) : Math.random;
+  rng =
+    mode === "daily"
+      ? mulberry32(hashString("SNAPRING-" + getTodayKey()))
+      : mode === "weekly"
+        ? mulberry32(hashString("SNAPRING-WEEKLY-" + getWeekKey()))
+        : Math.random;
 
   if (perkDialog.open) perkDialog.close();
   if (gameoverDialog.open) gameoverDialog.close();
@@ -525,6 +618,9 @@ function resetGame(newMode = mode) {
   popStreak = 0;
   feverTimer = 0;
   scoredThisTurn = false;
+  slowMoTimer = 0;
+  clutchArmed = false;
+  clutchAwardedThisTurn = false;
   particles = [];
   floaters = [];
   beatPulses = [];
@@ -534,7 +630,7 @@ function resetGame(newMode = mode) {
   // Seed initial starter layer so player immediately sees what to match!
   const starter = [0, 0, 1, 1, 2, 2];
   for (let s = 0; s < SECTORS; s++) {
-    board[s].push({ color: starter[s], locked: false, curLayer: 0, scale: 1, flash: 0 });
+    board[s].push({ color: starter[s], locked: false, bomb: false, curLayer: 0, scale: 1, flash: 0 });
   }
 
   if (!hasTappedOnce) {
@@ -557,6 +653,10 @@ function handleSnap() {
     tapHint.classList.add("hidden");
   }
 
+  // Arm Clutch Save if snapping while 1 ring from the Danger Line!
+  clutchArmed = mode !== "zen" && maxOccupiedLayer() >= MAX_LAYERS - 1;
+  clutchAwardedThisTurn = false;
+
   // Check if snapped inside the Golden Speed Zone!
   zoneBoostActive =
     speedZoneSector !== -1 && getPointerSector(incoming.angle) === speedZoneSector;
@@ -578,6 +678,7 @@ function handleSnap() {
     col.push({
       color: incoming.colors[i],
       locked: Boolean(incoming.locks && incoming.locks[i]),
+      bomb: i === incoming.bombSector,
       curLayer: incoming.radiusLayer,
       scale: 1,
       flash: 0.45
@@ -585,6 +686,8 @@ function handleSnap() {
   }
 
   ringsSnapped += 1;
+  stats.totalRings += 1;
+  saveStats();
   currentCascade = 0;
   scoredThisTurn = false;
   incoming = null;
@@ -684,9 +787,14 @@ function checkMatchesAndCascade() {
   if (clusters.length > 0) {
     currentCascade += 1;
     if (currentCascade > maxCascade) maxCascade = currentCascade;
+    if (currentCascade > stats.biggestCascade) {
+      stats.biggestCascade = currentCascade;
+      saveStats();
+    }
 
     const toRemove = new Set();
     const toUnlock = new Set();
+    const bombCenters = [];
     let totalPopped = 0;
     let totalUnlocked = 0;
     const theme = currentTheme();
@@ -709,10 +817,33 @@ function checkMatchesAndCascade() {
         } else if (!toRemove.has(k)) {
           toRemove.add(k);
           totalPopped += 1;
+          if (cell.bomb) bombCenters.push([s, l]);
           const pos = cellCenter(s, l);
           spawnParticles(pos.x, pos.y, colHex, 8);
         }
       }
+    }
+
+    // Detonate Bomb Arcs: blast adjacent cells in a 3x3 ring neighborhood!
+    if (bombCenters.length > 0) {
+      sound.playBombBlast();
+      for (const [bs, bl] of bombCenters) {
+        for (let ds = -1; ds <= 1; ds++) {
+          const ns = (bs + ds + SECTORS) % SECTORS;
+          for (let dl = -1; dl <= 1; dl++) {
+            const nl = bl + dl;
+            if (nl < 0 || nl >= board[ns].length) continue;
+            const nk = `${ns},${nl}`;
+            if (!toRemove.has(nk)) {
+              toRemove.add(nk);
+              totalPopped += 1;
+              const pos = cellCenter(ns, nl);
+              spawnParticles(pos.x, pos.y, "#FF5E6C", 10);
+            }
+          }
+        }
+      }
+      spawnFloater(cx, cy - coreRadius - 66, "💣 BOOM!", "#FF5E6C", 22);
     }
 
     if (totalUnlocked > 0) {
@@ -753,6 +884,18 @@ function checkMatchesAndCascade() {
     const feverMult = feverTimer > 0 ? 2 : 1;
     const gained = Math.round((totalPopped * 25 + totalUnlocked * 40) * currentCascade * perkMult * zoneMult * feverMult);
     score += gained;
+
+    // Clutch Save bonus when snapping 1 ring from Danger Line!
+    if (clutchArmed && !clutchAwardedThisTurn && totalPopped > 0) {
+      clutchAwardedThisTurn = true;
+      score += 150;
+      stats.clutchSaves += 1;
+      saveStats();
+      slowMoTimer = 0.28;
+      sound.playClutchSave();
+      spawnFloater(cx, cy + 52, "⚡ CLUTCH SAVE! +150", "#4EA8DE", 20);
+    }
+
     saveBest();
     if (currentCascade >= 2) unlockMilestone("first_cascade");
     if (score >= 2500) unlockMilestone("mega_score");
@@ -793,6 +936,8 @@ function checkMatchesAndCascade() {
     // Core Clear Bonus!
     if (maxOccupiedLayer() === 0) {
       score += 500;
+      stats.coreClears += 1;
+      saveStats();
       saveBest();
       unlockMilestone("core_clear");
       sound.playCoreClear();
@@ -881,7 +1026,18 @@ function finishTurn() {
   // Daily mode victory check
   if (mode === "daily" && ringsSnapped >= DAILY_TOTAL_RINGS) {
     recordDailyWinStreak();
+    stats.dailyWins += 1;
+    saveStats();
     unlockMilestone("daily_win");
+    sound.playCoreClear();
+    triggerGameOver(true);
+    return;
+  }
+
+  // Weekly Challenge victory check
+  if (mode === "weekly" && ringsSnapped >= WEEKLY_TOTAL_RINGS) {
+    stats.weeklyWins += 1;
+    saveStats();
     sound.playCoreClear();
     triggerGameOver(true);
     return;
@@ -903,6 +1059,11 @@ function saveBest() {
     if (score > bestDaily) {
       bestDaily = score;
       localStorage.setItem("snapring_best_daily_" + getTodayKey(), String(bestDaily));
+    }
+  } else if (mode === "weekly") {
+    if (score > bestWeekly) {
+      bestWeekly = score;
+      localStorage.setItem("snapring_best_weekly_" + getWeekKey(), String(bestWeekly));
     }
   } else if (score > bestEndless) {
     bestEndless = score;
@@ -955,13 +1116,22 @@ function buildShareText(wonDaily) {
     dailyEmojiHistory.length > 0
       ? dailyEmojiHistory.slice(0, 8).join("")
       : "🔴🟢🟡";
-  const header = mode === "daily" ? `SNAP RING #${getTodayKey()}` : `SNAP RING — Endless`;
+  const header =
+    mode === "daily"
+      ? `SNAP RING #${getTodayKey()}`
+      : mode === "weekly"
+        ? `SNAP RING Weekly ${getWeekKey()}`
+        : `SNAP RING — Endless`;
   const status =
     mode === "daily"
       ? wonDaily
         ? `Cleared ${DAILY_TOTAL_RINGS}/${DAILY_TOTAL_RINGS} ✨`
         : `Reached ${ringsSnapped}/${DAILY_TOTAL_RINGS}`
-      : `Rings: ${ringsSnapped}`;
+      : mode === "weekly"
+        ? wonDaily
+          ? `Cleared ${WEEKLY_TOTAL_RINGS}/${WEEKLY_TOTAL_RINGS} 🏆`
+          : `Reached ${ringsSnapped}/${WEEKLY_TOTAL_RINGS}`
+        : `Rings: ${ringsSnapped}`;
   return `${header}\n${emojis}\nScore: ${score.toLocaleString()} | Max: ${maxCascade}×\n${status}`;
 }
 
@@ -969,12 +1139,19 @@ function buildShareText(wonDaily) {
 const RIVAL_NAMES = ["KAI_99", "NOVA", "PIXELFOX", "ZED_TAP", "LUNA", "ORBITER", "MINTY", "BLITZ"];
 
 function getRivals(targetMode) {
-  const seedKey = targetMode === "daily" ? `DAILY-RIVALS-${getTodayKey()}` : "ENDLESS-RIVALS-W1";
+  const seedKey =
+    targetMode === "daily"
+      ? `DAILY-RIVALS-${getTodayKey()}`
+      : targetMode === "weekly"
+        ? `WEEKLY-RIVALS-${getWeekKey()}`
+        : "ENDLESS-RIVALS-W1";
   const r = mulberry32(hashString(seedKey));
   const baseScores =
     targetMode === "daily"
       ? [6400, 5100, 4200, 3300, 2450, 1750, 1100]
-      : [12500, 9200, 6800, 4900, 3200, 1900, 950];
+      : targetMode === "weekly"
+        ? [16500, 13200, 10400, 8100, 5900, 4100, 2400]
+        : [12500, 9200, 6800, 4900, 3200, 1900, 950];
 
   return baseScores.map((base, idx) => {
     const jitter = Math.round((r() - 0.5) * 450);
@@ -982,14 +1159,21 @@ function getRivals(targetMode) {
       name: RIVAL_NAMES[idx % RIVAL_NAMES.length],
       score: Math.max(300, base + jitter),
       combo: Math.min(8, Math.max(2, Math.round(6 - idx * 0.6 + r()))),
-      rings: targetMode === "daily" ? DAILY_TOTAL_RINGS : Math.max(8, Math.round(42 - idx * 5)),
+      rings:
+        targetMode === "daily"
+          ? DAILY_TOTAL_RINGS
+          : targetMode === "weekly"
+            ? WEEKLY_TOTAL_RINGS
+            : Math.max(8, Math.round(42 - idx * 5)),
       isYou: false
     };
   });
 }
 
 function getLbStorageKey(targetMode) {
-  return targetMode === "daily" ? `snapring_lb_daily_${getTodayKey()}` : "snapring_lb_endless";
+  if (targetMode === "daily") return `snapring_lb_daily_${getTodayKey()}`;
+  if (targetMode === "weekly") return `snapring_lb_weekly_${getWeekKey()}`;
+  return "snapring_lb_endless";
 }
 
 function loadPersonalRuns(targetMode) {
@@ -1030,20 +1214,46 @@ function getCombinedLeaderboard(targetMode) {
 
 function renderLeaderboard(targetMode = lbViewMode) {
   lbViewMode = targetMode;
-  lbTabEndless.classList.toggle("active", targetMode === "endless");
-  lbTabEndless.setAttribute("aria-pressed", String(targetMode === "endless"));
-  lbTabDaily.classList.toggle("active", targetMode === "daily");
-  lbTabDaily.setAttribute("aria-pressed", String(targetMode === "daily"));
-  lbTabMilestones.classList.toggle("active", targetMode === "milestones");
-  lbTabMilestones.setAttribute("aria-pressed", String(targetMode === "milestones"));
+  const tabs = [
+    [lbTabEndless, "endless"],
+    [lbTabDaily, "daily"],
+    [lbTabWeekly, "weekly"],
+    [lbTabMilestones, "milestones"],
+    [lbTabStats, "stats"]
+  ];
+  for (const [el, key] of tabs) {
+    el.classList.toggle("active", targetMode === key);
+    el.setAttribute("aria-pressed", String(targetMode === key));
+  }
 
   const isGoals = targetMode === "milestones";
-  nameInputWrap.hidden = isGoals;
-  streakBannerEl.hidden = targetMode === "endless";
+  const isStats = targetMode === "stats";
+  nameInputWrap.hidden = isGoals || isStats;
+  streakBannerEl.hidden = targetMode === "endless" || isStats;
   streakBannerText.textContent = `🔥 ${dailyStreak.count} Day Daily Streak`;
   streakFreezeBadge.textContent = dailyStreak.freezeAvailable ? "❄️ Freeze Ready" : "❄️ Freeze Used";
 
+  lbListEl.classList.toggle("stats-grid", isStats);
   lbListEl.innerHTML = "";
+
+  if (isStats) {
+    const items = [
+      ["Total Rings", stats.totalRings.toLocaleString()],
+      ["Biggest Cascade", `${stats.biggestCascade}×`],
+      ["Core Clears", String(stats.coreClears)],
+      ["Clutch Saves", String(stats.clutchSaves)],
+      ["Daily Wins", String(stats.dailyWins)],
+      ["Weekly Wins", String(stats.weeklyWins)]
+    ];
+    items.forEach(([label, val]) => {
+      const li = document.createElement("li");
+      li.className = "stat-tile";
+      li.innerHTML = `<strong>${val}</strong><span>${label}</span>`;
+      lbListEl.appendChild(li);
+    });
+    lbFooterNote.textContent = `Daily Streak: ${dailyStreak.count}d • Saved locally on device`;
+    return;
+  }
 
   if (isGoals) {
     MILESTONES.forEach((m) => {
@@ -1082,7 +1292,9 @@ function renderLeaderboard(targetMode = lbViewMode) {
   lbFooterNote.textContent =
     targetMode === "daily"
       ? `Daily Ring #${getTodayKey()} • Saved locally`
-      : "Weekly Rivals & Personal Bests • Offline-ready";
+      : targetMode === "weekly"
+        ? `Weekly Challenge ${getWeekKey()} • 50 rings, 2× locks`
+        : "Weekly Rivals & Personal Bests • Offline-ready";
 }
 
 /* === 1-Tap Shareable PNG Score Card === */
@@ -1167,6 +1379,31 @@ async function shareScoreCardImage() {
   const blob = await new Promise((res) => off.toBlob(res, "image/png"));
   if (!blob) return;
 
+  // Native Android Share Sheet via @capacitor/share + @capacitor/filesystem
+  const capShare = window.Capacitor?.Plugins?.Share;
+  const capFs = window.Capacitor?.Plugins?.Filesystem;
+  if (capShare && capFs) {
+    try {
+      const dataUrl = off.toDataURL("image/png");
+      const base64Data = dataUrl.split(",")[1];
+      const fileName = `snap-ring-${Date.now()}.png`;
+      const saved = await capFs.writeFile({
+        path: fileName,
+        data: base64Data,
+        directory: "CACHE"
+      });
+      await capShare.share({
+        title: "SNAP RING Score",
+        text: sharePreviewEl.textContent,
+        files: [saved.uri],
+        dialogTitle: "Share your SNAP RING card"
+      });
+      return;
+    } catch {
+      // Fallback to web share / download if cancelled or unsupported
+    }
+  }
+
   const file = new File([blob], "snap-ring-score.png", { type: "image/png" });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try {
@@ -1241,7 +1478,7 @@ function resizeCanvas() {
   ringWidth = (maxRadius - coreRadius) / (MAX_LAYERS + 1.45);
 }
 
-function drawArcSegment(sector, layer, colorIdx, scale = 1, flash = 0, angleOffset = 0, alpha = 1, locked = false) {
+function drawArcSegment(sector, layer, colorIdx, scale = 1, flash = 0, angleOffset = 0, alpha = 1, locked = false, bomb = false) {
   const theme = currentTheme();
   const gapAngle = 0.045;
   const startA = sector * SECTOR_ANGLE - Math.PI / 2 + angleOffset + gapAngle / 2;
@@ -1271,8 +1508,23 @@ function drawArcSegment(sector, layer, colorIdx, scale = 1, flash = 0, angleOffs
 
   ctx.fill();
 
-  // Locked armored sheen + crisp padlock glyph (or Colorblind shape glyph)
-  if (locked) {
+  // Bomb Arc highlight & glyph
+  if (bomb) {
+    ctx.strokeStyle = "#FF5E6C";
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+    const midA = (startA + endA) / 2;
+    const midR = (innerR + outerR) / 2;
+    ctx.fillStyle = "rgba(255, 94, 108, 0.25)";
+    ctx.beginPath();
+    ctx.arc(cx + Math.cos(midA) * midR, cy + Math.sin(midA) * midR, Math.max(7, ringWidth * 0.36), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#FFFFFF";
+    ctx.font = `700 ${Math.max(10, Math.round(ringWidth * 0.5))}px system-ui, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("💣", cx + Math.cos(midA) * midR, cy + Math.sin(midA) * midR + 1);
+  } else if (locked) {
     ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
     ctx.lineWidth = 2.2;
     ctx.stroke();
@@ -1413,7 +1665,7 @@ function render(now, dt) {
       const cell = col[l];
       cell.curLayer += (l - cell.curLayer) * Math.min(1, dt * 22);
       if (cell.flash > 0) cell.flash = Math.max(0, cell.flash - dt * 3.5);
-      drawArcSegment(s, cell.curLayer, cell.color, cell.scale, cell.flash, 0, 1, cell.locked);
+      drawArcSegment(s, cell.curLayer, cell.color, cell.scale, cell.flash, 0, 1, cell.locked, cell.bomb);
     }
   }
 
@@ -1466,9 +1718,39 @@ function render(now, dt) {
       const zoneAccel = pointerInZone ? 1.45 : 1;
       incoming.angle += incoming.omega * zoneAccel * dt;
     }
+
+    // Ghost Ring subtle opacity pulse
+    const ghostAlpha =
+      incoming.twist === "ghost"
+        ? 0.42 + 0.54 * (0.5 + 0.5 * Math.sin(now * 0.006))
+        : 0.96;
+
+    // Motion-trail smears during Fever Mode, Speed Zone, or 3x+ cascade
+    if (feverTimer > 0 || pointerInZone || currentCascade >= 3) {
+      const trailDir = incoming.omega >= 0 ? -1 : 1;
+      [0.08, 0.16].forEach((lag, idx) => {
+        const tAngle = incoming.angle + trailDir * lag;
+        const tAlpha = idx === 0 ? 0.22 : 0.1;
+        for (let i = 0; i < SECTORS; i++) {
+          drawArcSegment(i, incoming.radiusLayer, incoming.colors[i], 0.9, 0, tAngle, tAlpha, false, false);
+        }
+      });
+    }
+
     for (let i = 0; i < SECTORS; i++) {
       const isLocked = Boolean(incoming.locks && incoming.locks[i]);
-      drawArcSegment(i, incoming.radiusLayer, incoming.colors[i], 0.92, pointerInZone ? 0.22 : 0.08, incoming.angle, 0.96, isLocked);
+      const isBomb = i === incoming.bombSector;
+      drawArcSegment(
+        i,
+        incoming.radiusLayer,
+        incoming.colors[i],
+        0.92,
+        pointerInZone ? 0.22 : 0.08,
+        incoming.angle,
+        ghostAlpha,
+        isLocked,
+        isBomb
+      );
     }
 
     // Glowing Speed Zone pointer marker on sector 0 when Speed Zone is active
@@ -1486,7 +1768,21 @@ function render(now, dt) {
     }
   }
 
-  // Draw Center Core
+  // Draw Fever hue-shifting radial aura behind the core
+  if (feverTimer > 0) {
+    ctx.save();
+    const hue = (now * 0.08) % 360;
+    const aura = ctx.createRadialGradient(cx, cy, coreRadius * 0.5, cx, cy, coreRadius + 3.8 * ringWidth);
+    aura.addColorStop(0, `hsla(${hue}, 95%, 65%, 0.22)`);
+    aura.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(cx, cy, coreRadius + 3.8 * ringWidth, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Draw Center Core + Unlockable Daily Streak Core Skins
   corePulse = Math.max(0, corePulse - dt * 4);
   const coreR = coreRadius - 3 + corePulse * 5;
   ctx.save();
@@ -1497,6 +1793,54 @@ function render(now, dt) {
   ctx.lineWidth = 2.5;
   ctx.strokeStyle = feverTimer > 0 ? "#FFD166" : shieldAvailable ? "#4EA8DE" : theme.coreStroke;
   ctx.stroke();
+
+  if (selectedCoreSkin === "star") {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(now * 0.0012);
+    ctx.strokeStyle = feverTimer > 0 ? "#FFD166" : theme.coreStroke;
+    ctx.globalAlpha = 0.35;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    for (let k = 0; k < 8; k++) {
+      const r = k % 2 === 0 ? coreR * 0.82 : coreR * 0.42;
+      const a = (k * Math.PI) / 4;
+      if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+  } else if (selectedCoreSkin === "compass") {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(-now * 0.0008);
+    ctx.strokeStyle = theme.coreStroke;
+    ctx.globalAlpha = 0.42;
+    ctx.lineWidth = 1.5;
+    for (let k = 0; k < 4; k++) {
+      const a = (k * Math.PI) / 2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * coreR * 0.55, Math.sin(a) * coreR * 0.55);
+      ctx.lineTo(Math.cos(a) * coreR * 0.9, Math.sin(a) * coreR * 0.9);
+      ctx.stroke();
+    }
+    ctx.restore();
+  } else if (selectedCoreSkin === "lotus") {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(now * 0.0006);
+    ctx.strokeStyle = "#FF8FAB";
+    ctx.globalAlpha = 0.38;
+    ctx.lineWidth = 1.4;
+    for (let k = 0; k < 6; k++) {
+      const a = (k * Math.PI) / 3;
+      ctx.beginPath();
+      ctx.ellipse(Math.cos(a) * coreR * 0.48, Math.sin(a) * coreR * 0.48, coreR * 0.32, coreR * 0.14, a, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   // Golden Fever countdown ring around the core
   if (feverTimer > 0) {
@@ -1576,9 +1920,15 @@ function loop(now) {
   lastTime = now;
 
   if (now >= hitStopUntil) {
+    let dt = rawDt;
+    if (slowMoTimer > 0) {
+      slowMoTimer = Math.max(0, slowMoTimer - rawDt);
+      dt = rawDt * 0.42;
+    }
+
     if (feverTimer > 0 && state === "playing") {
       const prevSec = Math.ceil(feverTimer);
-      feverTimer = Math.max(0, feverTimer - rawDt);
+      feverTimer = Math.max(0, feverTimer - dt);
       const nextSec = Math.ceil(feverTimer);
       if (nextSec !== prevSec || feverTimer === 0) {
         if (nextSec > 0 && nextSec <= 3) sound.playFeverTick(nextSec);
@@ -1587,25 +1937,21 @@ function loop(now) {
     }
 
     if (state === "playing" && mode !== "zen") {
-      let highest = 0;
-      for (let s = 0; s < SECTORS; s++) {
-        if (board[s].length > highest) highest = board[s].length;
-      }
-      if (highest >= MAX_LAYERS - 1 && now - lastDangerPulseTime > 1250) {
+      if (maxOccupiedLayer() >= MAX_LAYERS - 1 && now - lastDangerPulseTime > 1250) {
         lastDangerPulseTime = now;
         sound.playDangerPulse();
       }
     }
 
     if (state === "animating" && pendingStep) {
-      animTimer -= rawDt;
+      animTimer -= dt;
       if (animTimer <= 0) {
         const fn = pendingStep;
         pendingStep = null;
         fn();
       }
     }
-    render(now, rawDt);
+    render(now, dt);
   }
 
   requestAnimationFrame(loop);
@@ -1631,6 +1977,7 @@ function setActiveMode(nextMode) {
   const buttons = [
     [modeEndlessBtn, "endless"],
     [modeDailyBtn, "daily"],
+    [modeWeeklyBtn, "weekly"],
     [modeZenBtn, "zen"]
   ];
   for (const [btn, key] of buttons) {
@@ -1641,11 +1988,13 @@ function setActiveMode(nextMode) {
   resetGame(nextMode);
   sound.playUiClick();
   if (nextMode === "daily") showToast(`📅 Daily Ring #${getTodayKey()}`);
+  if (nextMode === "weekly") showToast(`🏆 Weekly Challenge ${getWeekKey()} — 50 Rings!`);
   if (nextMode === "zen") showToast("🌿 Zen Mode — No Danger Line");
 }
 
 modeEndlessBtn.addEventListener("click", () => setActiveMode("endless"));
 modeDailyBtn.addEventListener("click", () => setActiveMode("daily"));
+modeWeeklyBtn.addEventListener("click", () => setActiveMode("weekly"));
 modeZenBtn.addEventListener("click", () => setActiveMode("zen"));
 
 btnShapes.addEventListener("click", () => {
@@ -1693,7 +2042,9 @@ btnRestart.addEventListener("click", () => {
 });
 
 btnLeaderboard.addEventListener("click", () => {
-  renderLeaderboard(mode);
+  sound.playUiClick();
+  const initialTab = mode === "zen" ? "endless" : mode;
+  renderLeaderboard(initialTab);
   leaderboardDialog.showModal();
 });
 
@@ -1701,8 +2052,59 @@ btnCloseLb.addEventListener("click", () => leaderboardDialog.close("close"));
 
 lbTabEndless.addEventListener("click", () => renderLeaderboard("endless"));
 lbTabDaily.addEventListener("click", () => renderLeaderboard("daily"));
+lbTabWeekly.addEventListener("click", () => renderLeaderboard("weekly"));
 lbTabMilestones.addEventListener("click", () => renderLeaderboard("milestones"));
+lbTabStats.addEventListener("click", () => renderLeaderboard("stats"));
 btnShareImage.addEventListener("click", () => shareScoreCardImage());
+
+// Settings dialog: SFX & Music volume sliders + Daily Streak Core Skins
+function renderCoreSkinChoices() {
+  coreSkinChoicesEl.innerHTML = "";
+  CORE_SKINS.forEach((skin) => {
+    const unlocked = dailyStreak.count >= skin.reqStreak;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `skin-card${selectedCoreSkin === skin.id ? " active" : ""}`;
+    btn.disabled = !unlocked;
+    const sub = unlocked
+      ? selectedCoreSkin === skin.id
+        ? "Equipped"
+        : "Tap to equip"
+      : `${skin.reqStreak}-day streak`;
+    btn.innerHTML = `<strong>${skin.icon} ${skin.name}</strong><span>${sub}</span>`;
+    btn.addEventListener("click", () => {
+      selectedCoreSkin = skin.id;
+      localStorage.setItem("snapring_core_skin", skin.id);
+      sound.playUiClick();
+      renderCoreSkinChoices();
+      showToast(`${skin.icon} ${skin.name} equipped!`);
+    });
+    coreSkinChoicesEl.appendChild(btn);
+  });
+}
+
+sfxVolumeInput.value = String(Math.round(sound.sfxVolume * 100));
+sfxVolumeVal.textContent = `${sfxVolumeInput.value}%`;
+musicVolumeInput.value = String(Math.round(sound.musicVolume * 100));
+musicVolumeVal.textContent = `${musicVolumeInput.value}%`;
+
+sfxVolumeInput.addEventListener("input", () => {
+  const pct = Number(sfxVolumeInput.value);
+  sfxVolumeVal.textContent = `${pct}%`;
+  sound.setSfxVolume(pct / 100);
+});
+musicVolumeInput.addEventListener("input", () => {
+  const pct = Number(musicVolumeInput.value);
+  musicVolumeVal.textContent = `${pct}%`;
+  sound.setMusicVolume(pct / 100);
+});
+
+btnSettings.addEventListener("click", () => {
+  sound.playUiClick();
+  renderCoreSkinChoices();
+  settingsDialog.showModal();
+});
+btnCloseSettings.addEventListener("click", () => settingsDialog.close("close"));
 
 playerNameInput.addEventListener("input", () => {
   const cleaned = playerNameInput.value.trim().toUpperCase().slice(0, 12);

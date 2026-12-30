@@ -72,6 +72,8 @@ class SoundEngine {
     this.ctx = null;
     this.enabled = localStorage.getItem("snapring_sfx") !== "0";
     this.musicEnabled = localStorage.getItem("snapring_music") !== "0";
+    this.sfxVolume = Math.max(0, Math.min(1, parseFloat(localStorage.getItem("snapring_sfx_vol") ?? "0.92")));
+    this.musicVolume = Math.max(0, Math.min(1, parseFloat(localStorage.getItem("snapring_music_vol") ?? "0.85")));
     this.themeKey = "neon";
 
     // Mix buses
@@ -83,7 +85,7 @@ class SoundEngine {
     this.noiseBuffer = null;
 
     // Adaptive music scheduler state
-    this.musicMode = "endless"; // "endless" | "daily" | "zen"
+    this.musicMode = "endless"; // "endless" | "daily" | "weekly" | "zen"
     this.musicFever = false;
     this.musicDanger = false;
     this.musicPaused = false;
@@ -118,7 +120,23 @@ class SoundEngine {
     this.enabled = Boolean(on);
     localStorage.setItem("snapring_sfx", this.enabled ? "1" : "0");
     if (this.sfxGain && this.ctx) {
-      this.sfxGain.gain.setTargetAtTime(this.enabled ? 0.92 : 0.0001, this.ctx.currentTime, 0.02);
+      this.sfxGain.gain.setTargetAtTime(this.enabled ? this.sfxVolume : 0.0001, this.ctx.currentTime, 0.02);
+    }
+  }
+
+  setSfxVolume(vol) {
+    this.sfxVolume = Math.max(0, Math.min(1, Number(vol)));
+    localStorage.setItem("snapring_sfx_vol", String(this.sfxVolume));
+    if (this.sfxGain && this.ctx) {
+      this.sfxGain.gain.setTargetAtTime(this.enabled ? Math.max(0.0001, this.sfxVolume) : 0.0001, this.ctx.currentTime, 0.02);
+    }
+  }
+
+  setMusicVolume(vol) {
+    this.musicVolume = Math.max(0, Math.min(1, Number(vol)));
+    localStorage.setItem("snapring_music_vol", String(this.musicVolume));
+    if (this.musicGain && this.ctx) {
+      this.musicGain.gain.setTargetAtTime(this._targetMusicGain(), this.ctx.currentTime, 0.05);
     }
   }
 
@@ -140,11 +158,17 @@ class SoundEngine {
   }
 
   _targetMusicGain() {
-    if (!this.musicEnabled) return 0.0001;
-    if (this.musicPaused) return 0.14;
-    if (this.musicFever) return 0.34;
-    if (this.musicMode === "zen") return 0.24;
-    return 0.28;
+    if (!this.musicEnabled || this.musicVolume <= 0.001) return 0.0001;
+    const base = this.musicPaused
+      ? 0.14
+      : this.musicFever
+        ? 0.34
+        : this.musicMode === "zen"
+          ? 0.24
+          : this.musicMode === "weekly"
+            ? 0.3
+            : 0.28;
+    return Math.max(0.0001, base * this.musicVolume);
   }
 
   setMusicState({ mode, fever, danger, paused } = {}) {
@@ -184,7 +208,7 @@ class SoundEngine {
 
     // SFX Bus
     this.sfxGain = this.ctx.createGain();
-    this.sfxGain.gain.value = this.enabled ? 0.92 : 0.0001;
+    this.sfxGain.gain.value = this.enabled ? Math.max(0.0001, this.sfxVolume) : 0.0001;
     this.sfxGain.connect(this.masterGain);
 
     // Music Bus with low-pass warmth filter
@@ -734,6 +758,51 @@ class SoundEngine {
       if (this.shimmerSend) g.connect(this.shimmerSend);
       osc.start(t);
       osc.stop(t + 0.45);
+    });
+  }
+
+  playBombBlast() {
+    this.vibrate([30, 20, 45]);
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    this._playSoftKick(now, 0.34, this.sfxGain);
+    if (this.noiseBuffer) {
+      const n = this.ctx.createBufferSource();
+      n.buffer = this.noiseBuffer;
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.setValueAtTime(1600, now);
+      lp.frequency.exponentialRampToValueAtTime(180, now + 0.24);
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.24, now);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+      n.connect(lp);
+      lp.connect(ng);
+      ng.connect(this.sfxGain);
+      n.start(now);
+      n.stop(now + 0.26);
+    }
+  }
+
+  playClutchSave() {
+    this.vibrate([22, 16, 36, 16, 52]);
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    // Dramatic rising shimmer chord
+    [392.0, 523.25, 659.25, 1046.5].forEach((f, idx) => {
+      const t = now + idx * 0.045;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(f * 0.96, t);
+      osc.frequency.exponentialRampToValueAtTime(f, t + 0.09);
+      g.gain.setValueAtTime(0.18, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      if (this.shimmerSend) g.connect(this.shimmerSend);
+      osc.start(t);
+      osc.stop(t + 0.4);
     });
   }
 

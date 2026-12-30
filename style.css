@@ -784,5 +784,110 @@ body.fever-active .phone-stage {
   color: var(--accent);
 }
 
+/* === Responsive Mode Pills & Settings / Stats === */
+.mode-pills {
+  flex-wrap: nowrap;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.mode-pills::-webkit-scrollbar { display: none; }
+.hud-right .pill {
+  padding: 5px 8px;
+  font-size: 0.72rem;
+}
 
+.settings-section {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
 
+.slider-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.slider-row strong {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-section input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.skin-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.skin-card {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 12px;
+  padding: 10px;
+  text-align: left;
+  cursor: pointer;
+  display: grid;
+  gap: 2px;
+  transition: transform 120ms ease, border-color 150ms ease;
+}
+
+.skin-card:active:not(:disabled) { transform: scale(0.96); }
+.skin-card.active {
+  border-color: var(--accent);
+  background: var(--surface-strong);
+}
+.skin-card:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+.skin-card strong { font-size: 0.82rem; }
+.skin-card span { font-size: 0.7rem; color: var(--muted); }
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.stat-tile {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 12px 10px;
+  text-align: center;
+}
+
+.stat-tile strong {
+  display: block;
+  font-size: 1.25rem;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-tile span {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+@media (max-width: 380px) {
+  .hud-right { gap: 4px; }
+  .icon-btn { width: 32px; height: 32px; font-size: 0.88rem; }
+  .bottom-actions { gap: 4px; }
+  .ghost-btn { padding: 6px 8px; font-size: 0.74rem; }
+}

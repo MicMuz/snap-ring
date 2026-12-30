@@ -30,6 +30,7 @@
         <div class="mode-pills" role="group" aria-label="Game mode">
           <button type="button" class="pill active" id="mode-endless" aria-pressed="true">Endless</button>
           <button type="button" class="pill" id="mode-daily" aria-pressed="false">Daily</button>
+          <button type="button" class="pill" id="mode-weekly" aria-pressed="false">Weekly</button>
           <button type="button" class="pill" id="mode-zen" aria-pressed="false">Zen</button>
         </div>
         <button type="button" class="icon-btn" id="btn-leaderboard" aria-label="Open leaderboard" title="Leaderboard">🏆</button>
@@ -74,6 +75,7 @@
       <div class="bottom-actions">
         <button type="button" class="ghost-btn active" id="btn-music" aria-pressed="true" title="Toggle background music">♪ Music</button>
         <button type="button" class="ghost-btn" id="btn-shapes" aria-pressed="false" title="Toggle colorblind pattern shapes">◆ Shapes</button>
+        <button type="button" class="ghost-btn" id="btn-settings" aria-label="Open settings" title="Audio & Core Skins">⚙</button>
         <button type="button" class="ghost-btn" id="btn-restart" aria-label="Quick restart">↻ Retry</button>
       </div>
     </footer>
@@ -150,7 +152,9 @@
         <div class="mode-pills" role="group" aria-label="Leaderboard mode">
           <button type="button" class="pill active" id="lb-tab-endless" aria-pressed="true">Endless</button>
           <button type="button" class="pill" id="lb-tab-daily" aria-pressed="false">Daily</button>
+          <button type="button" class="pill" id="lb-tab-weekly" aria-pressed="false">Weekly</button>
           <button type="button" class="pill" id="lb-tab-milestones" aria-pressed="false">Goals</button>
+          <button type="button" class="pill" id="lb-tab-stats" aria-pressed="false">Stats</button>
         </div>
         <label class="name-input-wrap" id="name-input-wrap">
           <span class="sr-only">Player name</span>
@@ -165,6 +169,38 @@
 
       <ol class="lb-list" id="lb-list"></ol>
       <p class="dialog-sub" id="lb-footer-note">Beat rivals offline • Saved locally on device</p>
+    </div>
+  </dialog>
+
+  <!-- Native Modal Dialog: Settings (Audio Volume Sliders + Core Skins) -->
+  <dialog id="settings-dialog" aria-labelledby="settings-title" closedby="any">
+    <div class="dialog-card">
+      <div class="dialog-head">
+        <div>
+          <span class="eyebrow">CUSTOMIZE</span>
+          <h1 id="settings-title">Settings</h1>
+        </div>
+        <button type="button" class="icon-btn" id="btn-close-settings" aria-label="Close settings">✕</button>
+      </div>
+
+      <div class="settings-section">
+        <label class="slider-row" for="sfx-volume">
+          <span>SFX Volume</span>
+          <strong id="sfx-volume-val">92%</strong>
+        </label>
+        <input type="range" id="sfx-volume" min="0" max="100" step="1" value="92">
+
+        <label class="slider-row" for="music-volume">
+          <span>Music Volume</span>
+          <strong id="music-volume-val">85%</strong>
+        </label>
+        <input type="range" id="music-volume" min="0" max="100" step="1" value="85">
+      </div>
+
+      <div class="settings-section">
+        <span class="eyebrow">CORE SKINS (DAILY STREAK)</span>
+        <div class="skin-grid" id="core-skin-choices"></div>
+      </div>
     </div>
   </dialog>
 
