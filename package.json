@@ -4,6 +4,7 @@
   "description": "SNAP RING — One-Tap Concentric Ring Cascade Puzzle for Android & Web",
   "private": true,
   "scripts": {
+    "test": "node --test tests/game-core.test.mjs",
     "build:web": "node scripts/copy-web.mjs",
     "android:sync": "npm run build:web && npx cap sync android",
     "android:open": "npx cap open android"

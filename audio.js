@@ -64,6 +64,26 @@ const THEME_KITS = {
     // Hirajoshi-inspired gentle scale (C - D - Eb - G - Ab)
     notes: [261.63, 293.66, 311.13, 392.0, 415.3, 523.25, 587.33, 622.25],
     bass: [130.81, 103.83, 98.0, 130.81]
+  },
+  ocean: {
+    wave: "sine",
+    overWave: "sine",
+    snapFreq: 310,
+    filterHz: 2400,
+    decay: 0.34,
+    padWave: "sine",
+    notes: [246.94, 293.66, 329.63, 369.99, 440.0, 493.88, 587.33, 659.25], // B minor pent
+    bass: [123.47, 98.0, 110.0, 82.41]
+  },
+  ember: {
+    wave: "triangle",
+    overWave: "triangle",
+    snapFreq: 295,
+    filterHz: 2100,
+    decay: 0.25,
+    padWave: "triangle",
+    notes: [261.63, 293.66, 349.23, 392.0, 440.0, 523.25, 587.33, 698.46], // F/C warm pent
+    bass: [130.81, 87.31, 98.0, 110.0]
   }
 };
 

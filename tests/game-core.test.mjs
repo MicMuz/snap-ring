@@ -1,0 +1,95 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  SECTORS,
+  WILD,
+  hashString,
+  mulberry32,
+  findMatchingClusters,
+  expandBombBlast,
+  collapseBoard
+} from "../game-core.js";
+
+const emptyBoard = () => Array.from({ length: SECTORS }, () => []);
+const c = (color, extra = {}) => ({ color, locked: false, bomb: false, ...extra });
+
+test("deterministic Daily/Weekly RNG produces identical sequences for same seed", () => {
+  const r1 = mulberry32(hashString("SNAPRING-2026-12-30"));
+  const r2 = mulberry32(hashString("SNAPRING-2026-12-30"));
+  const r3 = mulberry32(hashString("SNAPRING-2026-12-31"));
+
+  const seq1 = Array.from({ length: 10 }, () => r1());
+  const seq2 = Array.from({ length: 10 }, () => r2());
+  const seq3 = Array.from({ length: 10 }, () => r3());
+
+  assert.deepEqual(seq1, seq2);
+  assert.notDeepEqual(seq1, seq3);
+});
+
+test("findMatchingClusters detects wrap-around horizontal matches (sector 5 -> 0 -> 1)", () => {
+  const b = emptyBoard();
+  b[5].push(c(0));
+  b[0].push(c(0));
+  b[1].push(c(0));
+  b[2].push(c(1));
+
+  const clusters = findMatchingClusters(b);
+  assert.equal(clusters.length, 1);
+  assert.equal(clusters[0].color, 0);
+  assert.equal(clusters[0].cells.length, 3);
+});
+
+test("findMatchingClusters detects radial vertical matches and ignores 2-cell pairs", () => {
+  const b = emptyBoard();
+  b[0].push(c(2), c(2), c(2));
+  b[3].push(c(1), c(1));
+
+  const clusters = findMatchingClusters(b);
+  assert.equal(clusters.length, 1);
+  assert.equal(clusters[0].color, 2);
+  assert.equal(clusters[0].cells.length, 3);
+});
+
+test("WILD arc bridges matching colors across sectors", () => {
+  const b = emptyBoard();
+  b[0].push(c(3));
+  b[1].push(c(WILD));
+  b[2].push(c(3));
+
+  const clusters = findMatchingClusters(b);
+  assert.equal(clusters.length, 1);
+  assert.equal(clusters[0].color, 3);
+  assert.equal(clusters[0].cells.length, 3);
+});
+
+test("expandBombBlast covers 3x3 cylindrical neighborhood across sector seam", () => {
+  const b = emptyBoard();
+  for (let s = 0; s < SECTORS; s++) {
+    b[s].push(c(s % 3), c((s + 1) % 3));
+  }
+
+  const blasted = expandBombBlast(b, [[0, 0]]);
+  // Should hit sectors 5, 0, 1 at layers 0 and 1 => 6 cells total
+  assert.equal(blasted.size, 6);
+  assert.ok(blasted.has("5,0"));
+  assert.ok(blasted.has("5,1"));
+  assert.ok(blasted.has("0,0"));
+  assert.ok(blasted.has("0,1"));
+  assert.ok(blasted.has("1,0"));
+  assert.ok(blasted.has("1,1"));
+  assert.ok(!blasted.has("3,0"));
+});
+
+test("collapseBoard pulls outer arcs inward and triggers secondary cascade", () => {
+  const b = emptyBoard();
+  // Sector 0: red, green, red, red
+  // Removing [0,1] (green) should collapse the 3 reds together!
+  b[0].push(c(0), c(1), c(0), c(0));
+
+  const collapsed = collapseBoard(b, new Set(["0,1"]));
+  assert.equal(collapsed[0].length, 3);
+  const clusters = findMatchingClusters(collapsed);
+  assert.equal(clusters.length, 1);
+  assert.equal(clusters[0].color, 0);
+  assert.equal(clusters[0].cells.length, 3);
+});

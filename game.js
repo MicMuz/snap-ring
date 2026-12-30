@@ -1,17 +1,24 @@
 import { sound } from "./audio.js";
 import { showRewardedAd } from "./ads-bridge.js";
 import { submitRemoteScore } from "./leaderboard-sync.js";
+import {
+  SECTORS,
+  WILD,
+  hashString,
+  mulberry32,
+  findMatchingClusters as findMatchingClustersCore,
+  expandBombBlast,
+  collapseBoard
+} from "./game-core.js";
 
 /* =========================================================
    SNAP RING — Concentric One-Tap Cascade Puzzle Prototype
    ========================================================= */
 
-const SECTORS = 6;
 const SECTOR_ANGLE = (Math.PI * 2) / SECTORS;
 const MAX_LAYERS = 7; // Danger line at layer 7
 const DAILY_TOTAL_RINGS = 25;
 const WEEKLY_TOTAL_RINGS = 50;
-const WILD = -1;
 
 const CORE_SKINS = [
   { id: "classic", name: "Classic Core", icon: "◯", reqStreak: 0 },
@@ -67,18 +74,38 @@ const THEMES = {
     gridLine: "rgba(255, 194, 212, 0.09)",
     danger: "#FF4D6D",
     unlockBy: "mega_score"
+  },
+  ocean: {
+    name: "Ocean Glass",
+    colors: ["#38BDF8", "#2DD4BF", "#FDE047", "#818CF8", "#FB7185"],
+    emojis: ["💧", "🩵", "🌕", "🔮", "🪸"],
+    core: "#0E2238",
+    coreStroke: "#38BDF8",
+    gridLine: "rgba(56, 189, 248, 0.09)",
+    danger: "#FB7185",
+    unlockBy: "core_clear"
+  },
+  ember: {
+    name: "Ember Gold",
+    colors: ["#FB923C", "#FACC15", "#F87171", "#A78BFA", "#34D399"],
+    emojis: ["🔥", "⭐", "❤️", "🟣", "💚"],
+    core: "#2A1811",
+    coreStroke: "#FB923C",
+    gridLine: "rgba(251, 146, 60, 0.09)",
+    danger: "#EF4444",
+    unlockBy: "daily_win"
   }
 };
 
-const THEME_ORDER = ["neon", "wood", "paper", "cyber", "sakura"];
+const THEME_ORDER = ["neon", "wood", "paper", "cyber", "sakura", "ocean", "ember"];
 
 const MILESTONES = [
   { id: "first_cascade", icon: "✨", title: "Chain Spark", desc: "Trigger a 2×+ cascade in one snap" },
   { id: "zone_sniper", icon: "⚡", title: "Speed Sniper", desc: "Snap inside a Golden 2× Speed Zone" },
-  { id: "core_clear", icon: "💎", title: "Core Architect", desc: "Clear the entire board to the core" },
+  { id: "core_clear", icon: "💎", title: "Core Architect", desc: "Clear the board • Unlocks Ocean Glass" },
   { id: "fever_ignite", icon: "🔥", title: "Fever Rider", desc: "Ignite Fever Mode • Unlocks Cyber Glass" },
   { id: "mega_score", icon: "👑", title: "Ring Master", desc: "Score 2,500+ in one run • Unlocks Sakura Ink" },
-  { id: "daily_win", icon: "📅", title: "Daily Champion", desc: "Complete all 25 rings in Daily Mode" }
+  { id: "daily_win", icon: "📅", title: "Daily Champion", desc: "Beat Daily Ring • Unlocks Ember Gold" }
 ];
 
 const PERK_POOL = [
@@ -126,33 +153,12 @@ const PERK_POOL = [
   }
 ];
 
-// Deterministic PRNG (Mulberry32) for Daily Ring mode
-function mulberry32(seed) {
-  let a = seed >>> 0;
-  return function () {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 function getTodayKey() {
   const d = new Date();
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${y}-${m}-${day}`;
-}
-
-function hashString(str) {
-  let h = 2166136261;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
 }
 
 /* === DOM Elements === */
@@ -701,56 +707,7 @@ function handleSnap() {
 
 /* === Cluster Matching (BFS on Cylindrical Grid) === */
 function findMatchingClusters() {
-  const visited = new Set();
-  const clusters = [];
-
-  const key = (s, l) => `${s},${l}`;
-
-  for (let s = 0; s < SECTORS; s++) {
-    for (let l = 0; l < board[s].length; l++) {
-      const startCell = board[s][l];
-      if (!startCell || startCell.color === WILD) continue;
-      const startK = key(s, l);
-      if (visited.has(startK)) continue;
-
-      const targetColor = startCell.color;
-      const queue = [[s, l]];
-      const group = [];
-      const localSeen = new Set([startK]);
-
-      while (queue.length > 0) {
-        const [cs, cl] = queue.shift();
-        group.push([cs, cl]);
-        if (board[cs][cl].color === targetColor) {
-          visited.add(key(cs, cl));
-        }
-
-        const neighbors = [
-          [(cs + 1) % SECTORS, cl],
-          [(cs + SECTORS - 1) % SECTORS, cl],
-          [cs, cl + 1],
-          [cs, cl - 1]
-        ];
-
-        for (const [ns, nl] of neighbors) {
-          if (nl < 0 || nl >= board[ns].length) continue;
-          const nk = key(ns, nl);
-          if (localSeen.has(nk)) continue;
-          const nc = board[ns][nl];
-          if (nc && (nc.color === targetColor || nc.color === WILD)) {
-            localSeen.add(nk);
-            queue.push([ns, nl]);
-          }
-        }
-      }
-
-      if (group.length >= 3) {
-        clusters.push({ color: targetColor, cells: group });
-      }
-    }
-  }
-
-  return clusters;
+  return findMatchingClustersCore(board, SECTORS);
 }
 
 function cellCenter(sector, layer) {
@@ -829,20 +786,14 @@ function checkMatchesAndCascade() {
     // Detonate Bomb Arcs: blast adjacent cells in a 3x3 ring neighborhood!
     if (bombCenters.length > 0) {
       sound.playBombBlast();
-      for (const [bs, bl] of bombCenters) {
-        for (let ds = -1; ds <= 1; ds++) {
-          const ns = (bs + ds + SECTORS) % SECTORS;
-          for (let dl = -1; dl <= 1; dl++) {
-            const nl = bl + dl;
-            if (nl < 0 || nl >= board[ns].length) continue;
-            const nk = `${ns},${nl}`;
-            if (!toRemove.has(nk)) {
-              toRemove.add(nk);
-              totalPopped += 1;
-              const pos = cellCenter(ns, nl);
-              spawnParticles(pos.x, pos.y, "#FF5E6C", 10);
-            }
-          }
+      const blasted = expandBombBlast(board, bombCenters, SECTORS);
+      for (const nk of blasted) {
+        if (!toRemove.has(nk)) {
+          toRemove.add(nk);
+          totalPopped += 1;
+          const [ns, nl] = nk.split(",").map(Number);
+          const pos = cellCenter(ns, nl);
+          spawnParticles(pos.x, pos.y, "#FF5E6C", 10);
         }
       }
       spawnFloater(cx, cy - coreRadius - 66, "💣 BOOM!", "#FF5E6C", 22);
@@ -859,9 +810,7 @@ function checkMatchesAndCascade() {
     }
 
     // Remove matched cells from each column (gravity collapses remaining inward!)
-    for (let s = 0; s < SECTORS; s++) {
-      board[s] = board[s].filter((_, l) => !toRemove.has(`${s},${l}`));
-    }
+    board = collapseBoard(board, toRemove);
 
     // Cascade Shockwave perk: 3x+ clears outermost layer
     if (activePerks.has("shockwave") && currentCascade === 3) {

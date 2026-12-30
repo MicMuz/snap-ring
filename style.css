@@ -71,6 +71,34 @@ body[data-theme="sakura"] {
   --gold: #ffd166;
 }
 
+body[data-theme="ocean"] {
+  --bg: #071422;
+  --bg-radial: #0f2c47;
+  --surface: rgba(56, 189, 248, 0.08);
+  --surface-strong: rgba(56, 189, 248, 0.16);
+  --border: rgba(56, 189, 248, 0.22);
+  --text: #ecf8ff;
+  --muted: #8ab4cf;
+  --accent: #38bdf8;
+  --accent-ink: #041522;
+  --danger: #fb7185;
+  --gold: #fde047;
+}
+
+body[data-theme="ember"] {
+  --bg: #170f0c;
+  --bg-radial: #2e1810;
+  --surface: rgba(251, 146, 60, 0.08);
+  --surface-strong: rgba(251, 146, 60, 0.16);
+  --border: rgba(251, 146, 60, 0.22);
+  --text: #fff6ed;
+  --muted: #c9a690;
+  --accent: #fb923c;
+  --accent-ink: #231005;
+  --danger: #ef4444;
+  --gold: #facc15;
+}
+
 * {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;

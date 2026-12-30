@@ -6,6 +6,7 @@ const outDir = path.join(root, "www");
 const files = [
   "index.html",
   "style.css",
+  "game-core.js",
   "game.js",
   "audio.js",
   "ads-bridge.js",

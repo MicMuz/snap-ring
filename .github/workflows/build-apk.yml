@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -25,6 +28,11 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      - name: Install dependencies & run unit tests
+        run: |
+          npm ci
+          npm test
+
       - name: Ensure Android SDK 35 is available
         run: |
           SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
@@ -35,10 +43,8 @@ jobs:
             "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
           fi
 
-      - name: Install dependencies & sync Capacitor
-        run: |
-          npm ci
-          npm run android:sync
+      - name: Sync Capacitor
+        run: npm run android:sync
 
       - name: Build Debug APK
         working-directory: android
@@ -52,3 +58,15 @@ jobs:
           name: snap-ring-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
+
+      - name: Publish rolling latest GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: SNAP RING — Latest Debug APK
+          prerelease: true
+          make_latest: "true"
+          body: |
+            Automated debug APK build from `main` (${{ github.sha }}).
+            Download `app-debug.apk` below to install on Android.
+          files: android/app/build/outputs/apk/debug/app-debug.apk
