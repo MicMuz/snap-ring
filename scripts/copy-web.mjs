@@ -9,6 +9,7 @@ const files = [
   "game.js",
   "audio.js",
   "ads-bridge.js",
+  "leaderboard-sync.js",
   "manifest.json",
   "icon.svg",
   "sw.js",

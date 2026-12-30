@@ -1,5 +1,6 @@
 import { sound } from "./audio.js";
 import { showRewardedAd } from "./ads-bridge.js";
+import { submitRemoteScore } from "./leaderboard-sync.js";
 
 /* =========================================================
    SNAP RING — Concentric One-Tap Cascade Puzzle Prototype
@@ -1203,6 +1204,16 @@ function recordRunToLeaderboard(targetMode, runScore, runCombo, runRings) {
   const trimmed = runs.slice(0, 5);
   localStorage.setItem(getLbStorageKey(targetMode), JSON.stringify(trimmed));
 
+  // Optional remote sync (no-op when LEADERBOARD_CONFIG.enabled is false)
+  submitRemoteScore({
+    mode: targetMode,
+    name: entry.name,
+    score: entry.score,
+    combo: entry.combo,
+    rings: entry.rings,
+    periodKey: targetMode === "daily" ? getTodayKey() : targetMode === "weekly" ? getWeekKey() : "all"
+  }).catch(() => {});
+
   const combined = getCombinedLeaderboard(targetMode);
   const rankIdx = combined.findIndex((x) => x.ts === entry.ts);
   return rankIdx >= 0 ? rankIdx + 1 : null;
@@ -2195,6 +2206,57 @@ if (btnHaptics) {
     syncHapticsBtn();
     sound.playUiClick();
     showToast(sound.hapticsEnabled ? "📳 Haptics ON" : "📳 Haptics OFF");
+  });
+}
+
+// Daily Streak Local Notification Reminder (@capacitor/local-notifications)
+const btnReminder = document.getElementById("btn-reminder");
+let reminderEnabled = localStorage.getItem("snapring_reminder") === "1";
+function syncReminderBtn() {
+  if (!btnReminder) return;
+  btnReminder.classList.toggle("active", reminderEnabled);
+  btnReminder.setAttribute("aria-pressed", String(reminderEnabled));
+  btnReminder.textContent = reminderEnabled ? "ON" : "OFF";
+}
+async function applyReminderSchedule(enable) {
+  const capNotif = window.Capacitor?.Plugins?.LocalNotifications;
+  if (!capNotif) return true; // Graceful no-op on web/PWA
+  try {
+    if (!enable) {
+      await capNotif.cancel({ notifications: [{ id: 1001 }] });
+      return true;
+    }
+    const perm = await capNotif.requestPermissions();
+    if (perm.display !== "granted") {
+      showToast("Enable notifications in Android Settings");
+      return false;
+    }
+    await capNotif.schedule({
+      notifications: [
+        {
+          id: 1001,
+          title: "SNAP RING Daily Ring 🔥",
+          body: "Your Daily Ring is waiting — keep your streak alive!",
+          schedule: { on: { hour: 19, minute: 0 }, repeats: true, allowWhileIdle: true }
+        }
+      ]
+    });
+    return true;
+  } catch {
+    return true;
+  }
+}
+syncReminderBtn();
+if (btnReminder) {
+  btnReminder.addEventListener("click", async () => {
+    const next = !reminderEnabled;
+    const ok = await applyReminderSchedule(next);
+    if (!ok) return;
+    reminderEnabled = next;
+    localStorage.setItem("snapring_reminder", reminderEnabled ? "1" : "0");
+    syncReminderBtn();
+    sound.playUiClick();
+    showToast(reminderEnabled ? "🔔 Daily 7 PM reminder ON" : "🔕 Daily reminder OFF");
   });
 }
 
