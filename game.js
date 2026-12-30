@@ -1577,11 +1577,12 @@ function renderLeaderboard(targetMode = lbViewMode) {
     dailyLi.style.cursor = "pointer";
     dailyLi.setAttribute("role", "button");
     dailyLi.setAttribute("tabindex", "0");
+    const dailyDone = Number(puzzleStars[dailyStage.id] || 0) > 0;
     dailyLi.innerHTML = `
       <span class="lb-rank">📅</span>
       <span class="lb-name">Daily Puzzle: ${dailyStage.title}</span>
       <span class="lb-meta">#${dailyStage.id} • Par ${dailyStage.parMoves}</span>
-      <span class="lb-score">PLAY</span>
+      <span class="lb-score">${dailyDone ? "DONE ✓" : "PLAY"}</span>
     `;
     const launchDaily = () => {
       puzzleStageIdx = dailyIdx;
@@ -2739,9 +2740,20 @@ window.addEventListener("pointercancel", () => {
 });
 
 window.addEventListener("keydown", (e) => {
+  const tag = (e.target && e.target.tagName) || "";
+  if (tag === "INPUT" || tag === "TEXTAREA") return;
   if (e.code === "Space" && state === "playing") {
     e.preventDefault();
     handleSnap();
+  } else if (e.key === "r" || e.key === "R") {
+    resetGame(mode);
+    showToast("↻ Restarted");
+  } else if ((e.key === "z" || e.key === "Z") && mode === "puzzle" && btnUndo && !btnUndo.hidden) {
+    btnUndo.click();
+  } else if ((e.key === "h" || e.key === "H" || e.key === "?") && helpDialog && !helpDialog.open) {
+    helpDialog.showModal();
+  } else if ((e.key === "i" || e.key === "I") && mode === "puzzle" && btnHint && !btnHint.hidden) {
+    btnHint.click();
   }
 });
 
@@ -3033,6 +3045,58 @@ btnSettings.addEventListener("click", () => {
   settingsDialog.showModal();
 });
 btnCloseSettings.addEventListener("click", () => settingsDialog.close("close"));
+
+const btnExportSave = document.getElementById("btn-export-save");
+const btnImportSave = document.getElementById("btn-import-save");
+const importSaveInput = document.getElementById("import-save-input");
+
+if (btnExportSave) {
+  btnExportSave.addEventListener("click", () => {
+    const dump = { app: "snap-ring", version: "3.5.0", exportedAt: new Date().toISOString(), data: {} };
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith("snapring_")) dump.data[k] = localStorage.getItem(k);
+    }
+    const blob = new Blob([JSON.stringify(dump, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `snap-ring-save-${getTodayKey()}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    sound.playUiClick();
+    showToast("💾 Save backup exported!");
+  });
+}
+
+if (btnImportSave && importSaveInput) {
+  btnImportSave.addEventListener("click", () => importSaveInput.click());
+  importSaveInput.addEventListener("change", async () => {
+    const file = importSaveInput.files?.[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (!parsed || parsed.app !== "snap-ring" || typeof parsed.data !== "object") {
+        showToast("⚠️ Invalid save file");
+        return;
+      }
+      let count = 0;
+      for (const [k, v] of Object.entries(parsed.data)) {
+        if (k.startsWith("snapring_") && typeof v === "string") {
+          localStorage.setItem(k, v);
+          count += 1;
+        }
+      }
+      sound.playHighScore();
+      showToast(`✅ Restored ${count} entries — reloading...`);
+      setTimeout(() => location.reload(), 650);
+    } catch {
+      showToast("⚠️ Could not read save JSON");
+    } finally {
+      importSaveInput.value = "";
+    }
+  });
+}
 
 playerNameInput.addEventListener("input", () => {
   const cleaned = playerNameInput.value.trim().toUpperCase().slice(0, 12);

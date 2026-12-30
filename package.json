@@ -1,6 +1,6 @@
 {
   "name": "snap-ring",
-  "version": "3.0.0",
+  "version": "3.5.0",
   "description": "SNAP RING — One-Tap Concentric Ring Cascade Puzzle for Android & Web",
   "type": "module",
   "private": true,

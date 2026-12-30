@@ -2,6 +2,21 @@
 
 All notable changes to **SNAP RING** are documented here. Every `.1` release ships a concrete feature or platform upgrade.
 
+## [3.5.0] — 2026-12-31
+- Full QA pass: unit tests (`30` puzzle stages), smoke checks (`90` DOM IDs), Android sync, fresh 29 MB APK build, and live CI verification.
+
+## [3.4.0] — 2026-12-31
+- Added **Puzzle Pack #3 (Stages 25–30)** bringing total hand-crafted puzzles to **30 stages**, plus `DONE ✓` completion badge on the rotating **Daily Puzzle** card.
+
+## [3.3.0] — 2026-12-31
+- Added **Save Data Backup (Export & Import JSON)** inside Settings to back up and restore all `snapring_*` scores, streaks, stars, themes, and stats.
+
+## [3.2.0] — 2026-12-31
+- Added pulsing golden-crimson **Boss Rush Core Aura** and desktop/web keyboard shortcuts (`R` restart, `H`/`?` guide, `Z` puzzle undo, `I` puzzle hint).
+
+## [3.1.0] — 2026-12-31
+- Verified all three `v3.0.0` GitHub Actions workflows green (`Build Android Release AAB`, `Build Android Debug APK`, `pages-build-deployment`).
+
 ## [3.0.0] — 2026-12-30
 - Flagship release bumping package, PWA manifest, Service Worker (`snap-ring-v17`), and Android `versionCode 3` / `versionName "3.0.0"`.
 - Full automated verification pass (unit tests, smoke checks, headless browser check, and 29 MB APK build).

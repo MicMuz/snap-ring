@@ -470,6 +470,134 @@ export const PUZZLE_STAGES = [
       { colors: [-1, 0, -1, 2, -1, 4] },
       { colors: [0, 1, 2, 3, 4, -1] }
     ]
+  },
+  {
+    id: 25,
+    title: "Starforge Gate",
+    hint: "Use the bomb arc to unlock both sides in 1 snap.",
+    maxMoves: 4,
+    parMoves: 2,
+    board: [
+      [c(0, { locked: true }), c(1)],
+      [c(0), c(1)],
+      [c(2, { locked: true })],
+      [c(2)],
+      [c(3, { locked: true }), c(4)],
+      [c(3), c(4)]
+    ],
+    rings: [
+      { colors: [1, 1, 2, 2, 4, 4], bombSector: 2 },
+      { colors: [0, 0, 2, 2, 3, 3], twist: "reverse" },
+      { colors: [-1, 0, -1, 2, -1, 3] },
+      { colors: [0, 1, 2, 3, 4, -1] }
+    ]
+  },
+  {
+    id: 26,
+    title: "Dual Eclipse",
+    hint: "Two Golden Boss rings — chain them cleanly!",
+    maxMoves: 4,
+    parMoves: 3,
+    board: [
+      [c(4, { locked: true }), c(0)],
+      [c(4), c(0)],
+      [c(1), c(2)],
+      [c(1), c(2)],
+      [c(3, { locked: true }), c(4)],
+      [c(3), c(4)]
+    ],
+    rings: [
+      { colors: [0, 0, 2, 2, 4, 4], isBoss: true },
+      { colors: [4, 4, 1, 1, 3, 3], isBoss: true },
+      { colors: [-1, 4, 1, 1, 3, -1] },
+      { colors: [0, 1, 2, 3, 4, 0] }
+    ]
+  },
+  {
+    id: 27,
+    title: "Whisper Vault",
+    hint: "Ghost spin + double lock — count the beats!",
+    maxMoves: 4,
+    parMoves: 3,
+    board: [
+      [c(2, { locked: true }), c(0)],
+      [c(2), c(0)],
+      [c(3, { locked: true }), c(1)],
+      [c(3), c(1)],
+      [c(4)],
+      [c(4)]
+    ],
+    rings: [
+      { colors: [0, 0, 1, 1, 4, 4], twist: "ghost" },
+      { colors: [2, 2, 3, 3, 4, 4], twist: "reverse" },
+      { colors: [2, -1, 3, -1, 4, 4] },
+      { colors: [0, 1, 2, 3, 4, -1] }
+    ]
+  },
+  {
+    id: 28,
+    title: "Prism Cascade",
+    hint: "Chain the wild arcs straight through the middle layer.",
+    maxMoves: 4,
+    parMoves: 2,
+    board: [
+      [c(0), c(2), c(4)],
+      [c(0), c(2), c(4)],
+      [c(1), c(3), c(0)],
+      [c(1), c(3), c(0)],
+      [c(2), c(4), c(1)],
+      [c(2), c(4), c(1)]
+    ],
+    rings: [
+      { colors: [4, 4, 0, 0, 1, 1], bombSector: 0 },
+      { colors: [2, 2, 3, 3, 4, 4], bombSector: 3 },
+      { colors: [0, 0, 1, 1, 2, 2] },
+      { colors: [-1, -1, -1, 0, 1, 2] }
+    ]
+  },
+  {
+    id: 29,
+    title: "Zenith Trial",
+    hint: "Locks, reverse, ghost, bomb — one tap at a time.",
+    maxMoves: 5,
+    parMoves: 3,
+    board: [
+      [c(1, { locked: true }), c(4)],
+      [c(1), c(4)],
+      [c(0, { locked: true }), c(3)],
+      [c(0), c(3)],
+      [c(2, { locked: true }), c(1)],
+      [c(2), c(1)]
+    ],
+    rings: [
+      { colors: [4, 4, 3, 3, 1, 1], twist: "reverse", bombSector: 1 },
+      { colors: [1, 1, 0, 0, 2, 2], twist: "ghost" },
+      { colors: [1, -1, 0, -1, 2, -1], isBoss: true },
+      { colors: [0, 1, 2, 3, 4, -1] },
+      { colors: [-1, 0, 1, 2, 3, 4] }
+    ]
+  },
+  {
+    id: 30,
+    title: "Omega Crown",
+    hint: "The v3.5 finale — clear the entire 3-layer core!",
+    maxMoves: 5,
+    parMoves: 3,
+    board: [
+      [c(0, { locked: true }), c(2), c(4)],
+      [c(0), c(2), c(4)],
+      [c(1, { locked: true }), c(3), c(0)],
+      [c(1), c(3), c(0)],
+      [c(3, { locked: true }), c(4), c(1)],
+      [c(3), c(4), c(1)]
+    ],
+    rings: [
+      { colors: [4, 4, 0, 0, 1, 1], bombSector: 0, isBoss: true },
+      { colors: [2, 2, 3, 3, 4, 4], twist: "reverse", bombSector: 3 },
+      { colors: [0, 0, 1, 1, 3, 3], twist: "ghost" },
+      { colors: [-1, 0, -1, 1, -1, 3] },
+      { colors: [0, 1, 2, 3, 4, -1] }
+    ]
   }
 ];
 

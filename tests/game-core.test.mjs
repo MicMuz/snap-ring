@@ -96,8 +96,8 @@ test("collapseBoard pulls outer arcs inward and triggers secondary cascade", () 
 
 import { PUZZLE_STAGES, clonePuzzleBoard, getDailyPuzzleIndex } from "../puzzles.js";
 
-test("PUZZLE_STAGES defines 24 valid, self-contained puzzle boards", () => {
-  assert.equal(PUZZLE_STAGES.length, 24);
+test("PUZZLE_STAGES defines 30 valid, self-contained puzzle boards", () => {
+  assert.equal(PUZZLE_STAGES.length, 30);
   const ids = new Set();
   for (const stage of PUZZLE_STAGES) {
     assert.ok(!ids.has(stage.id), `duplicate stage id ${stage.id}`);
