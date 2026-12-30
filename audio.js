@@ -341,6 +341,7 @@ class SoundEngine {
     if (this.ctx && this.musicEnabled && !this._hidden) {
       this.startMusicLoop();
     }
+    this._syncAmbientStem();
   }
 
   startMusicLoop() {
@@ -362,9 +363,11 @@ class SoundEngine {
       ? 126
       : this.musicMode === "zen"
         ? 74
-        : this.musicMode === "weekly"
-          ? 114
-          : 100;
+        : this.musicMode === "puzzle"
+          ? 86
+          : this.musicMode === "weekly" || this.musicMode === "rush" || this.musicMode === "blitz"
+            ? 114
+            : 100;
     return 60 / bpm / 2;
   }
 

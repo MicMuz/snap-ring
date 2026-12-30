@@ -380,6 +380,7 @@ const xpFill = document.getElementById("xp-fill");
 
 let speedPreset = localStorage.getItem("snapring_speed_preset") || "normal";
 if (!SPEED_PRESETS[speedPreset]) speedPreset = "normal";
+if (sound.setSpeedPreset) sound.setSpeedPreset(speedPreset);
 let totalXp = Number(localStorage.getItem("snapring_total_xp") || 0);
 let prevLevel = getLevelFromXp(totalXp).level;
 let pausedPrevState = "playing";
@@ -704,7 +705,7 @@ function spawnIncoming(isFirst = false) {
       locks: new Array(SECTORS).fill(false),
       twist: def.twist || null,
       bombSector: typeof def.bombSector === "number" ? def.bombSector : -1,
-      isBoss: false,
+      isBoss: Boolean(def.isBoss),
       angle: SECTOR_ANGLE * 1.5,
       omega: 0.72 * (ringsSnapped % 2 === 0 ? 1 : -1) * (def.twist === "reverse" ? -1 : 1),
       radiusLayer: isFirst ? MAX_LAYERS + 1.15 : MAX_LAYERS + 1.9,
@@ -1538,6 +1539,7 @@ function populatePerkChoices() {
       if (perk.id === "shield") shieldAvailable = true;
       sound.playPerkSelect();
       perkDialog.close("picked");
+      sound.setMusicState({ paused: false });
       spawnIncoming(false);
       state = "playing";
       updateHUD();
@@ -3352,7 +3354,7 @@ const importSaveInput = document.getElementById("import-save-input");
 
 if (btnExportSave) {
   btnExportSave.addEventListener("click", () => {
-    const dump = { app: "snap-ring", version: "5.3.3", exportedAt: new Date().toISOString(), data: {} };
+    const dump = { app: "snap-ring", version: "5.4.0", exportedAt: new Date().toISOString(), data: {} };
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (k && k.startsWith("snapring_")) dump.data[k] = localStorage.getItem(k);
@@ -3441,6 +3443,8 @@ btnSaveRun.addEventListener("click", async () => {
   gameoverDialog.close("save");
   clearOuterLayers(2);
   sound.playCoreClear();
+  sound.setMusicState({ paused: false });
+  replay.start();
   spawnFloater(cx, cy, "⚡ RUN SAVED!", "#FFD166", 22);
   spawnIncoming(false);
   state = "playing";
@@ -3463,7 +3467,8 @@ btnPlayAgain.addEventListener("click", () => {
 });
 
 // Reset dialog returnValue per Modern Web Guidance
-for (const dlg of [perkDialog, gameoverDialog, leaderboardDialog, settingsDialog]) {
+for (const dlg of [perkDialog, gameoverDialog, leaderboardDialog, settingsDialog, helpDialog, pauseDialog]) {
+  if (!dlg) continue;
   dlg.addEventListener("close", () => {
     dlg.returnValue = "";
   });

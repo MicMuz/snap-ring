@@ -2,6 +2,16 @@
 
 All notable changes to **SNAP RING** are documented here. Every `.1` release ships a concrete feature or platform upgrade.
 
+## [5.4.0] — 2026-12-31
+- **Full-Codebase Audit Fixes (All 7 Remaining Edge Cases Resolved):**
+  - Started studio WAV ambient stems on first user tap inside `SoundEngine.unlock()` (`audio.js`) for reliable mobile/Android WebView autoplay unlock.
+  - Added dedicated adaptive BPM curves for `rush`/`blitz` (`114 BPM`) and `puzzle` (`86 BPM`) in `audio.js`.
+  - Enabled Puzzle Boss Rings (`isBoss: Boolean(def.isBoss)`) for stages `#15`, `#21`, `#24`, `#26`, `#29`, and `#30` in `game.js`.
+  - Unpaused music cleanly after choosing a Perk (`populatePerkChoices`) and after clicking `"⚡ Save Run"` (`btnSaveRun`, which also restarts `replay.start()`).
+  - Synced persisted `speedPreset` into `sound.setSpeedPreset()` on startup.
+  - Added `helpDialog` and `pauseDialog` to the dialog `returnValue` reset loop.
+  - Synced `package.json`, `build.gradle` (`versionCode 13`), `sw.js` (`snap-ring-v27`), and `exportSave()` to **`5.4.0`**.
+
 ## [5.3.3] — 2026-12-31
 - **Mode Scoring, Game Over Copy & Share Card Fixes:**
   - Fixed `saveBest()` to persist `bestBlitz` (`snapring_best_blitz`) and `bestRush` (`snapring_best_rush`) separately and prevent Blitz/Rush/Zen/Puzzle runs from overwriting `bestEndless`.
