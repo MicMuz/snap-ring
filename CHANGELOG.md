@@ -2,6 +2,13 @@
 
 All notable changes to **SNAP RING** are documented here. Every `.1` release ships a concrete feature or platform upgrade.
 
+## [5.3.1] — 2026-12-31
+- **5-Pass Code Review Fixes & Hardening:**
+  - **Animation Timing:** Increased score `.bump` removal timeout from `170ms` → `250ms` so the `240ms` `scoreElastic` spring completes cleanly.
+  - **Memory Caps:** Added `MAX_FLOATERS = 24` and `MAX_BEAT_PULSES = 18` bounds alongside `MAX_PARTICLES = 140`.
+  - **Security:** Assigned leaderboard `row.name` via `textContent` instead of raw `innerHTML` interpolation.
+  - **Version Sync:** Updated `exportSave()` backup metadata version to `5.3.1` (matching `package.json`, `build.gradle` `versionCode 10`, and `snap-ring-v24`).
+
 ## [5.3.0] — 2026-12-31
 - **Danger Line Glow, Hint Chime & Reduced-Motion Accessibility:**
   - **Graphics (`game.js`):** Pulsing crimson Danger Line warning halo around `dangerR` whenever any sector reaches `MAX_LAYERS - 1` (excluded in Zen/Blitz).

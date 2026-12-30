@@ -825,7 +825,7 @@ function updateHUD() {
       void scoreEl.offsetWidth;
       scoreEl.classList.add("bump");
       clearTimeout(updateHUD._bt);
-      updateHUD._bt = setTimeout(() => scoreEl.classList.remove("bump"), 170);
+      updateHUD._bt = setTimeout(() => scoreEl.classList.remove("bump"), 250);
     }
   }
   const best =
@@ -1104,7 +1104,9 @@ function spawnParticles(x, y, color, count = 10) {
   }
 }
 
+const MAX_FLOATERS = 24;
 function spawnFloater(x, y, text, color = "#FFFFFF", size = 18) {
+  if (floaters.length >= MAX_FLOATERS) floaters.shift();
   floaters.push({ x, y, text, color, size, life: 0.95, maxLife: 0.95 });
 }
 
@@ -1834,10 +1836,12 @@ function renderLeaderboard(targetMode = lbViewMode) {
     const medal = rank === 1 ? "🥇" : rank === 2 ? "🥈" : rank === 3 ? "🥉" : `#${rank}`;
     li.innerHTML = `
       <span class="lb-rank">${medal}</span>
-      <span class="lb-name">${row.name}${row.isYou ? " ★" : ""}</span>
+      <span class="lb-name"></span>
       <span class="lb-meta">${row.combo}× • R${row.rings}</span>
       <span class="lb-score">${row.score.toLocaleString()}</span>
     `;
+    const nameSpan = li.querySelector(".lb-name");
+    if (nameSpan) nameSpan.textContent = `${row.name}${row.isYou ? " ★" : ""}`;
     lbListEl.appendChild(li);
   });
 
@@ -2315,7 +2319,8 @@ function render(now, dt) {
     }
   }
 
-  // Expanding Combo Beat Pulse rings
+  // Expanding Combo Beat Pulse rings (capped at 18)
+  if (beatPulses.length > 18) beatPulses.splice(0, beatPulses.length - 18);
   for (let i = beatPulses.length - 1; i >= 0; i--) {
     const bp = beatPulses[i];
     bp.radius += (bp.maxRadius - bp.radius) * Math.min(1, dt * 7.5) + 85 * dt;
@@ -3307,7 +3312,7 @@ const importSaveInput = document.getElementById("import-save-input");
 
 if (btnExportSave) {
   btnExportSave.addEventListener("click", () => {
-    const dump = { app: "snap-ring", version: "3.5.0", exportedAt: new Date().toISOString(), data: {} };
+    const dump = { app: "snap-ring", version: "5.3.1", exportedAt: new Date().toISOString(), data: {} };
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (k && k.startsWith("snapring_")) dump.data[k] = localStorage.getItem(k);
