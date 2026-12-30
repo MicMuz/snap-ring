@@ -115,15 +115,60 @@ class SoundEngine {
     this._step = 0;
     this._hidden = false;
 
+    this._ambientEl = null;
+    this._ambientSrc = "";
+
     if (typeof document !== "undefined") {
       document.addEventListener("visibilitychange", () => {
         this._hidden = document.hidden;
         if (this._hidden) {
           this.stopMusicLoop();
+          this._syncAmbientStem();
         } else if (this.ctx && this.musicEnabled) {
           this.startMusicLoop();
+          this._syncAmbientStem();
         }
       });
+    }
+  }
+
+  _pickAmbientStem() {
+    if (this.musicMode === "puzzle") return "assets/audio/ambient-puzzle.wav";
+    if (this.musicMode === "zen") return "assets/audio/ambient-zen.wav";
+    const map = {
+      neon: "assets/audio/ambient-neon.wav",
+      cyber: "assets/audio/ambient-neon.wav",
+      wood: "assets/audio/ambient-solar.wav",
+      paper: "assets/audio/ambient-solar.wav",
+      sakura: "assets/audio/ambient-zen.wav",
+      ocean: "assets/audio/ambient-ocean.wav",
+      ember: "assets/audio/ambient-ember.wav"
+    };
+    return map[this.themeKey] || "assets/audio/ambient-neon.wav";
+  }
+
+  _syncAmbientStem() {
+    if (typeof Audio === "undefined") return;
+    if (!this.musicEnabled || this._hidden || this.musicVolume <= 0.001) {
+      if (this._ambientEl) {
+        try { this._ambientEl.pause(); } catch {}
+      }
+      return;
+    }
+    const desired = this._pickAmbientStem();
+    if (!this._ambientEl) {
+      this._ambientEl = new Audio();
+      this._ambientEl.loop = true;
+      this._ambientEl.preload = "auto";
+    }
+    if (this._ambientSrc !== desired) {
+      this._ambientSrc = desired;
+      this._ambientEl.src = desired;
+    }
+    const targetVol = Math.max(0, Math.min(1, (this.musicPaused ? 0.14 : 0.32) * this.musicVolume));
+    this._ambientEl.volume = targetVol;
+    if (this._ambientEl.paused) {
+      this._ambientEl.play().catch(() => {});
     }
   }
 
@@ -134,6 +179,7 @@ class SoundEngine {
   setTheme(key) {
     if (THEME_KITS[key]) {
       this.themeKey = key;
+      this._syncAmbientStem();
     }
   }
 
@@ -159,6 +205,7 @@ class SoundEngine {
     if (this.musicGain && this.ctx) {
       this.musicGain.gain.setTargetAtTime(this._targetMusicGain(), this.ctx.currentTime, 0.05);
     }
+    this._syncAmbientStem();
   }
 
   setMusicEnabled(on) {
@@ -169,6 +216,7 @@ class SoundEngine {
         this.musicGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.08);
       }
       this.stopMusicLoop();
+      this._syncAmbientStem();
       return;
     }
     this.unlock();
@@ -176,6 +224,7 @@ class SoundEngine {
       this.musicGain.gain.setTargetAtTime(this._targetMusicGain(), this.ctx.currentTime, 0.15);
     }
     this.startMusicLoop();
+    this._syncAmbientStem();
   }
 
   _targetMusicGain() {
@@ -210,6 +259,7 @@ class SoundEngine {
             : 2100;
       this.musicFilter.frequency.setTargetAtTime(cutoff, now, 0.25);
     }
+    this._syncAmbientStem();
   }
 
   _initGraph() {

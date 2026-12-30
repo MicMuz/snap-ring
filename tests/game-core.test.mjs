@@ -94,10 +94,10 @@ test("collapseBoard pulls outer arcs inward and triggers secondary cascade", () 
   assert.equal(clusters[0].cells.length, 3);
 });
 
-import { PUZZLE_STAGES, clonePuzzleBoard } from "../puzzles.js";
+import { PUZZLE_STAGES, clonePuzzleBoard, getDailyPuzzleIndex } from "../puzzles.js";
 
-test("PUZZLE_STAGES defines 12 valid, self-contained puzzle boards", () => {
-  assert.equal(PUZZLE_STAGES.length, 12);
+test("PUZZLE_STAGES defines 24 valid, self-contained puzzle boards", () => {
+  assert.equal(PUZZLE_STAGES.length, 24);
   const ids = new Set();
   for (const stage of PUZZLE_STAGES) {
     assert.ok(!ids.has(stage.id), `duplicate stage id ${stage.id}`);
@@ -118,4 +118,13 @@ test("PUZZLE_STAGES defines 12 valid, self-contained puzzle boards", () => {
       }
     }
   }
+});
+
+test("getDailyPuzzleIndex returns deterministic valid stage index for each date", () => {
+  const a = getDailyPuzzleIndex("2026-12-30");
+  const b = getDailyPuzzleIndex("2026-12-30");
+  const cIdx = getDailyPuzzleIndex("2026-12-31");
+  assert.equal(a, b);
+  assert.ok(a >= 0 && a < PUZZLE_STAGES.length);
+  assert.ok(cIdx >= 0 && cIdx < PUZZLE_STAGES.length);
 });

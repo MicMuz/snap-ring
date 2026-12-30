@@ -29,4 +29,15 @@ for (const file of files) {
   }
 }
 
-console.log(`Synced ${files.length} web assets into www/ for Capacitor.`);
+const audioSrcDir = path.join(root, "assets", "audio");
+if (fs.existsSync(audioSrcDir)) {
+  const audioOutDir = path.join(outDir, "assets", "audio");
+  fs.mkdirSync(audioOutDir, { recursive: true });
+  for (const name of fs.readdirSync(audioSrcDir)) {
+    if (name.endsWith(".wav")) {
+      fs.copyFileSync(path.join(audioSrcDir, name), path.join(audioOutDir, name));
+    }
+  }
+}
+
+console.log(`Synced ${files.length} web assets + audio stems into www/ for Capacitor.`);

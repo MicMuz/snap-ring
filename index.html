@@ -57,6 +57,14 @@
       <div class="perk-icons" id="active-perks" aria-label="Active perks"></div>
     </div>
 
+    <!-- Ghost Rival / Personal Best Pace Bar -->
+    <div class="pace-bar-wrap" id="pace-bar-wrap" hidden>
+      <div class="pace-track">
+        <div class="pace-fill" id="pace-fill"></div>
+      </div>
+      <span class="pace-label" id="pace-label">PB 0</span>
+    </div>
+
     <!-- Interactive Game Canvas -->
     <section class="canvas-wrap" id="canvas-wrap">
       <canvas id="game-canvas" aria-label="Snap Ring game board"></canvas>
@@ -75,6 +83,7 @@
         <span class="combo-val" id="max-combo-val">1×</span>
       </div>
       <div class="bottom-actions">
+        <button type="button" class="ghost-btn" id="btn-undo" hidden title="Undo last puzzle tap">↶ Undo</button>
         <button type="button" class="ghost-btn active" id="btn-music" aria-pressed="true" title="Toggle background music">♪ Music</button>
         <button type="button" class="ghost-btn" id="btn-shapes" aria-pressed="false" title="Toggle colorblind pattern shapes">◆ Shapes</button>
         <button type="button" class="ghost-btn" id="btn-settings" aria-label="Open settings" title="Audio & Core Skins">⚙</button>
@@ -224,6 +233,16 @@
           <span>High Contrast</span>
           <button type="button" class="ghost-btn" id="btn-contrast" aria-pressed="false">OFF</button>
         </div>
+
+        <div class="slider-row">
+          <span>Replay Clip (.webm)</span>
+          <button type="button" class="ghost-btn" id="btn-replay" aria-pressed="false">OFF</button>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <span class="eyebrow">THEMES</span>
+        <div class="skin-grid" id="theme-choices"></div>
       </div>
 
       <div class="settings-section">

@@ -223,8 +223,264 @@ export const PUZZLE_STAGES = [
       { colors: [-1, 0, -1, 1, -1, 4] },
       { colors: [0, 1, 2, 3, 4, -1] }
     ]
+  },
+  {
+    id: 13,
+    title: "Mirage Gate",
+    hint: "Ghost ring hides after spin — watch the preview!",
+    maxMoves: 3,
+    parMoves: 2,
+    board: [
+      [c(0), c(3)],
+      [c(0), c(3)],
+      [c(1)],
+      [c(1)],
+      [c(2)],
+      [c(2)]
+    ],
+    rings: [
+      { colors: [3, 3, 1, 1, 2, 2], twist: "ghost" },
+      { colors: [0, 0, 1, 1, 2, 2] },
+      { colors: [0, 1, 2, 3, 0, -1] }
+    ]
+  },
+  {
+    id: 14,
+    title: "Reverse Lock",
+    hint: "Direction flips mid-approach — time the lock crack.",
+    maxMoves: 3,
+    parMoves: 2,
+    board: [
+      [c(1, { locked: true })],
+      [c(1)],
+      [c(2, { locked: true })],
+      [c(2)],
+      [c(3)],
+      [c(3)]
+    ],
+    rings: [
+      { colors: [1, 1, 2, 2, 3, 3], twist: "reverse" },
+      { colors: [1, -1, 2, 2, 3, 3] },
+      { colors: [1, 2, 3, 1, 2, 3] }
+    ]
+  },
+  {
+    id: 15,
+    title: "Crown Jewel",
+    hint: "Golden Boss ring clears big — align the prism!",
+    maxMoves: 3,
+    parMoves: 2,
+    board: [
+      [c(4), c(4)],
+      [c(0)],
+      [c(1)],
+      [c(2)],
+      [c(3)],
+      [c(4)]
+    ],
+    rings: [
+      { colors: [4, 0, 1, 2, 3, 4], isBoss: true },
+      { colors: [-1, 0, 1, 2, 3, -1] },
+      { colors: [0, 1, 2, 3, 4, 0] }
+    ]
+  },
+  {
+    id: 16,
+    title: "Seam Detonator",
+    hint: "Trigger the bomb across sector 5 → 0.",
+    maxMoves: 3,
+    parMoves: 2,
+    board: [
+      [c(2), c(0)],
+      [c(2), c(0)],
+      [c(3)],
+      [c(4)],
+      [c(1)],
+      [c(2), c(0)]
+    ],
+    rings: [
+      { colors: [0, 0, 3, 4, 1, 0], bombSector: 5 },
+      { colors: [2, 2, 3, 4, 1, 2] },
+      { colors: [-1, 0, 1, 2, 3, 4] }
+    ]
+  },
+  {
+    id: 17,
+    title: "Twin Ghosts",
+    hint: "Two consecutive ghost rings — stay locked in rhythm.",
+    maxMoves: 4,
+    parMoves: 2,
+    board: [
+      [c(0), c(1)],
+      [c(0), c(1)],
+      [c(2), c(3)],
+      [c(2), c(3)],
+      [c(4)],
+      [c(4)]
+    ],
+    rings: [
+      { colors: [1, 1, 3, 3, 4, 4], twist: "ghost" },
+      { colors: [0, 0, 2, 2, -1, -1], twist: "ghost" },
+      { colors: [0, 1, 2, 3, 4, 0] },
+      { colors: [0, 0, 2, 2, 4, 4] }
+    ]
+  },
+  {
+    id: 18,
+    title: "Polar Vault",
+    hint: "Opposite locks demand a clean two-step collapse.",
+    maxMoves: 4,
+    parMoves: 3,
+    board: [
+      [c(0, { locked: true }), c(2)],
+      [c(0), c(2)],
+      [c(3)],
+      [c(1, { locked: true }), c(4)],
+      [c(1), c(4)],
+      [c(3)]
+    ],
+    rings: [
+      { colors: [2, 2, 3, 4, 4, 3] },
+      { colors: [0, 0, 3, 1, 1, 3] },
+      { colors: [0, -1, 3, 1, -1, 3] },
+      { colors: [0, 1, 2, 3, 4, 0] }
+    ]
+  },
+  {
+    id: 19,
+    title: "Orbit Breaker",
+    hint: "Reverse + Bomb sweep in 2 crisp taps.",
+    maxMoves: 3,
+    parMoves: 2,
+    board: [
+      [c(1), c(3)],
+      [c(2)],
+      [c(1), c(3)],
+      [c(4)],
+      [c(0)],
+      [c(4)]
+    ],
+    rings: [
+      { colors: [3, 2, 3, 4, 0, 4], twist: "reverse", bombSector: 2 },
+      { colors: [1, 2, 1, 4, 0, 4] },
+      { colors: [-1, 1, 2, 3, 4, 0] }
+    ]
+  },
+  {
+    id: 20,
+    title: "Glass Cascade",
+    hint: "Crack the outer shell and watch the stack implode.",
+    maxMoves: 4,
+    parMoves: 3,
+    board: [
+      [c(0), c(0), c(1)],
+      [c(2), c(2), c(1)],
+      [c(3), c(3), c(4)],
+      [c(0), c(0), c(4)],
+      [c(1), c(1), c(2)],
+      [c(3), c(3), c(2)]
+    ],
+    rings: [
+      { colors: [1, 1, 4, 4, 2, 2] },
+      { colors: [0, 2, 3, 0, 1, 3] },
+      { colors: [0, 2, 3, 0, 1, 3] },
+      { colors: [-1, -1, 0, 1, 2, 3] }
+    ]
+  },
+  {
+    id: 21,
+    title: "Eclipse Core",
+    hint: "Golden Boss + Locked inner ring.",
+    maxMoves: 4,
+    parMoves: 3,
+    board: [
+      [c(2, { locked: true }), c(0)],
+      [c(2), c(0)],
+      [c(4, { locked: true }), c(1)],
+      [c(4), c(1)],
+      [c(3, { locked: true }), c(2)],
+      [c(3), c(2)]
+    ],
+    rings: [
+      { colors: [0, 0, 1, 1, 2, 2], isBoss: true },
+      { colors: [2, 2, 4, 4, 3, 3] },
+      { colors: [2, -1, 4, -1, 3, -1] },
+      { colors: [0, 1, 2, 3, 4, -1] }
+    ]
+  },
+  {
+    id: 22,
+    title: "Phantom Detonate",
+    hint: "Invisible bomb arc — trust your muscle memory!",
+    maxMoves: 3,
+    parMoves: 2,
+    board: [
+      [c(0), c(2)],
+      [c(0), c(2)],
+      [c(1), c(3)],
+      [c(1), c(3)],
+      [c(4)],
+      [c(4)]
+    ],
+    rings: [
+      { colors: [2, 2, 3, 3, 4, 4], twist: "ghost", bombSector: 1 },
+      { colors: [0, 0, 1, 1, -1, -1] },
+      { colors: [0, 1, 2, 3, 4, 0] }
+    ]
+  },
+  {
+    id: 23,
+    title: "Chrono Lock",
+    hint: "Three locks, alternating spin, zero wasted taps.",
+    maxMoves: 4,
+    parMoves: 3,
+    board: [
+      [c(0, { locked: true })],
+      [c(0)],
+      [c(1, { locked: true })],
+      [c(1)],
+      [c(2, { locked: true })],
+      [c(2)]
+    ],
+    rings: [
+      { colors: [0, 0, 1, 1, 2, 2], twist: "reverse" },
+      { colors: [0, 0, 1, 1, 2, 2], twist: "ghost" },
+      { colors: [-1, 0, -1, 1, -1, 2] },
+      { colors: [0, 1, 2, 0, 1, 2] }
+    ]
+  },
+  {
+    id: 24,
+    title: "Apex Singularity",
+    hint: "The ultimate ring: locks, bombs, ghost & boss!",
+    maxMoves: 5,
+    parMoves: 3,
+    board: [
+      [c(0, { locked: true }), c(3), c(1)],
+      [c(0), c(3), c(1)],
+      [c(2, { locked: true }), c(4), c(0)],
+      [c(2), c(4), c(0)],
+      [c(4, { locked: true }), c(1), c(3)],
+      [c(4), c(1), c(3)]
+    ],
+    rings: [
+      { colors: [1, 1, 0, 0, 3, 3], bombSector: 0, twist: "reverse" },
+      { colors: [3, 3, 4, 4, 1, 1], isBoss: true },
+      { colors: [0, 0, 2, 2, 4, 4], twist: "ghost" },
+      { colors: [-1, 0, -1, 2, -1, 4] },
+      { colors: [0, 1, 2, 3, 4, -1] }
+    ]
   }
 ];
+
+export function getDailyPuzzleIndex(dateKey) {
+  let h = 2166136261;
+  for (let i = 0; i < dateKey.length; i++) {
+    h ^= dateKey.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0) % PUZZLE_STAGES.length;
+}
 
 export function clonePuzzleBoard(stage) {
   return stage.board.map((col) =>

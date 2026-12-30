@@ -10,7 +10,7 @@ import {
   expandBombBlast,
   collapseBoard
 } from "./game-core.js";
-import { PUZZLE_STAGES, clonePuzzleBoard } from "./puzzles.js";
+import { PUZZLE_STAGES, clonePuzzleBoard, getDailyPuzzleIndex } from "./puzzles.js";
 import { ReplayRecorder } from "./replay-recorder.js";
 
 /* =========================================================
@@ -267,6 +267,7 @@ replay.enabled = localStorage.getItem("snapring_replay") === "1";
 
 // Puzzle Stages state
 let puzzleStageIdx = 0;
+let puzzleHistory = [];
 let puzzleStars = {};
 try {
   puzzleStars = JSON.parse(localStorage.getItem("snapring_puzzle_stars") || "{}") || {};
@@ -276,6 +277,13 @@ try {
 function savePuzzleStars() {
   localStorage.setItem("snapring_puzzle_stars", JSON.stringify(puzzleStars));
 }
+
+// v2.1 UI refs
+const btnUndo = document.getElementById("btn-undo");
+const paceBarWrap = document.getElementById("pace-bar-wrap");
+const paceFill = document.getElementById("pace-fill");
+const paceLabel = document.getElementById("pace-label");
+const themeChoicesEl = document.getElementById("theme-choices");
 
 let board = []; // Array of 6 columns: board[sector] = [{ color, curLayer, scale, flash, locked, bomb }]
 let incoming = null; // { colors: [6], locks: [6], angle, omega, radiusLayer, twist, bombSector, isBoss }
@@ -706,6 +714,24 @@ function updateHUD() {
   }
   modeDailyBtn.textContent = dailyStreak.count > 0 ? `Daily 🔥${dailyStreak.count}` : "Daily";
 
+  // Live Ghost Rival / Personal Best Pace Bar
+  if (paceBarWrap && paceFill && paceLabel) {
+    const target = challengeTarget > 0 && mode === "endless" ? challengeTarget : best;
+    const showPace = (mode === "endless" || mode === "blitz") && target > 0;
+    paceBarWrap.hidden = !showPace;
+    if (showPace) {
+      const pct = Math.min(100, Math.round((score / target) * 100));
+      paceFill.style.width = `${pct}%`;
+      const beaten = score >= target;
+      paceFill.classList.toggle("beaten", beaten);
+      const prefix = challengeTarget > 0 && mode === "endless" ? "RIVAL" : "PB";
+      paceLabel.textContent = beaten ? `🏆 ${prefix} BEATEN!` : `${prefix} ${target.toLocaleString()} (${pct}%)`;
+    }
+  }
+  if (btnUndo) {
+    btnUndo.hidden = mode !== "puzzle" || puzzleHistory.length === 0 || state !== "playing";
+  }
+
   activePerksEl.innerHTML = "";
   for (const id of activePerks) {
     const p = PERK_POOL.find((x) => x.id === id);
@@ -783,9 +809,11 @@ function resetGame(newMode = mode) {
   pendingStep = null;
 
   if (mode === "puzzle") {
+    puzzleHistory = [];
     const stage = PUZZLE_STAGES[puzzleStageIdx] || PUZZLE_STAGES[0];
     board = clonePuzzleBoard(stage);
   } else {
+    puzzleHistory = [];
     // Seed initial starter layer so player immediately sees what to match!
     const starter = [0, 0, 1, 1, 2, 2];
     for (let s = 0; s < SECTORS; s++) {
@@ -805,6 +833,15 @@ function resetGame(newMode = mode) {
 /* === Core Snap Action === */
 function handleSnap() {
   if (state !== "playing" || !incoming) return;
+
+  if (mode === "puzzle") {
+    puzzleHistory.push({
+      board: board.map((col) => col.map((cell) => ({ ...cell }))),
+      ringsSnapped,
+      score,
+      maxCascade
+    });
+  }
 
   sound.unlock();
   sound.playSnap();
@@ -1451,6 +1488,34 @@ function renderLeaderboard(targetMode = lbViewMode) {
 
   if (isPuzzles) {
     let totalStars = 0;
+    const dailyIdx = getDailyPuzzleIndex(getTodayKey());
+    const dailyStage = PUZZLE_STAGES[dailyIdx] || PUZZLE_STAGES[0];
+    const dailyLi = document.createElement("li");
+    dailyLi.className = "lb-row is-you";
+    dailyLi.style.cursor = "pointer";
+    dailyLi.setAttribute("role", "button");
+    dailyLi.setAttribute("tabindex", "0");
+    dailyLi.innerHTML = `
+      <span class="lb-rank">📅</span>
+      <span class="lb-name">Daily Puzzle: ${dailyStage.title}</span>
+      <span class="lb-meta">#${dailyStage.id} • Par ${dailyStage.parMoves}</span>
+      <span class="lb-score">PLAY</span>
+    `;
+    const launchDaily = () => {
+      puzzleStageIdx = dailyIdx;
+      if (leaderboardDialog.open) leaderboardDialog.close("puzzle");
+      setActiveMode("puzzle", true);
+      showToast(`📅 Daily Puzzle: ${dailyStage.title}`);
+    };
+    dailyLi.addEventListener("click", launchDaily);
+    dailyLi.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        launchDaily();
+      }
+    });
+    lbListEl.appendChild(dailyLi);
+
     PUZZLE_STAGES.forEach((stage, idx) => {
       const earned = Math.min(3, Math.max(0, Number(puzzleStars[stage.id] || 0)));
       totalStars += earned;
@@ -1733,8 +1798,8 @@ function triggerGameOver(wonDaily = false) {
     const stage = PUZZLE_STAGES[puzzleStageIdx] || PUZZLE_STAGES[0];
     const stars = Number(puzzleStars[stage.id] || 0);
     gameoverEyebrow.textContent = wonDaily
-      ? `PUZZLE ${stage.id}/12 CLEARED • ${"★".repeat(stars)}${"☆".repeat(3 - stars)}`
-      : `OUT OF TAPS • PUZZLE ${stage.id}/12`;
+      ? `PUZZLE ${stage.id}/${PUZZLE_STAGES.length} CLEARED • ${"★".repeat(stars)}${"☆".repeat(3 - stars)}`
+      : `OUT OF TAPS • PUZZLE ${stage.id}/${PUZZLE_STAGES.length}`;
     gameoverTitle.textContent = wonDaily ? stage.title : "Try Again!";
     if (wonDaily && puzzleStageIdx < PUZZLE_STAGES.length - 1) {
       puzzleStageIdx += 1;
@@ -2775,8 +2840,52 @@ musicVolumeInput.addEventListener("input", () => {
   sound.setMusicVolume(pct / 100);
 });
 
+function renderThemeChoices() {
+  if (!themeChoicesEl) return;
+  themeChoicesEl.innerHTML = "";
+  const unlocked = new Set(getUnlockedThemeKeys());
+  THEME_ORDER.forEach((key) => {
+    const t = THEMES[key];
+    const isUnlocked = unlocked.has(key);
+    const active = THEME_ORDER[themeIdx] === key;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `skin-card${active ? " active" : ""}`;
+    btn.disabled = !isUnlocked;
+    const dots = t.colors.map((hex) => `<i style="background:${hex}"></i>`).join("");
+    btn.innerHTML = `<strong>${t.name}</strong><span>${isUnlocked ? (active ? "Active" : "Tap to apply") : "Locked"}</span><div class="theme-swatches">${dots}</div>`;
+    btn.addEventListener("click", () => {
+      themeIdx = THEME_ORDER.indexOf(key);
+      document.body.dataset.theme = key;
+      refreshThemeColors();
+      sound.setTheme(key);
+      sound.playUiClick();
+      renderThemeChoices();
+      showToast(`🎨 ${t.name}`);
+    });
+    themeChoicesEl.appendChild(btn);
+  });
+}
+
+if (btnUndo) {
+  btnUndo.addEventListener("click", () => {
+    if (mode !== "puzzle" || state !== "playing" || puzzleHistory.length === 0) return;
+    const prev = puzzleHistory.pop();
+    board = prev.board;
+    ringsSnapped = prev.ringsSnapped;
+    score = prev.score;
+    maxCascade = prev.maxCascade;
+    pendingStep = null;
+    spawnIncoming(true);
+    sound.playUiClick();
+    updateHUD();
+    showToast("↶ Undid last tap");
+  });
+}
+
 btnSettings.addEventListener("click", () => {
   sound.playUiClick();
+  renderThemeChoices();
   renderCoreSkinChoices();
   settingsDialog.showModal();
 });
