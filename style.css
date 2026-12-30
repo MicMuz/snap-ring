@@ -333,6 +333,18 @@ body {
   transform: scale(0.95);
 }
 
+.bottom-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ghost-btn.active {
+  border-color: var(--accent);
+  background: var(--surface-strong);
+  color: var(--accent);
+}
+
 /* === Native Modal Dialogs (Modern Web Guidance) === */
 dialog {
   border: none;

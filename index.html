@@ -30,6 +30,7 @@
         <div class="mode-pills" role="group" aria-label="Game mode">
           <button type="button" class="pill active" id="mode-endless" aria-pressed="true">Endless</button>
           <button type="button" class="pill" id="mode-daily" aria-pressed="false">Daily</button>
+          <button type="button" class="pill" id="mode-zen" aria-pressed="false">Zen</button>
         </div>
         <button type="button" class="icon-btn" id="btn-leaderboard" aria-label="Open leaderboard" title="Leaderboard">🏆</button>
         <button type="button" class="icon-btn" id="btn-theme" aria-label="Switch theme" title="Switch Theme">🎨</button>
@@ -70,7 +71,10 @@
         <span class="label">MAX CASCADE</span>
         <span class="combo-val" id="max-combo-val">1×</span>
       </div>
-      <button type="button" class="ghost-btn" id="btn-restart" aria-label="Quick restart">↻ Retry</button>
+      <div class="bottom-actions">
+        <button type="button" class="ghost-btn" id="btn-shapes" aria-pressed="false" title="Toggle colorblind pattern shapes">◆ Shapes</button>
+        <button type="button" class="ghost-btn" id="btn-restart" aria-label="Quick restart">↻ Retry</button>
+      </div>
     </footer>
   </main>
 

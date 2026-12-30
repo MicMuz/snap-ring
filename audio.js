@@ -29,6 +29,16 @@ class SoundEngine {
   }
 
   vibrate(pattern) {
+    const capHaptics = window.Capacitor?.Plugins?.Haptics;
+    if (capHaptics) {
+      try {
+        const heavy = Array.isArray(pattern) || pattern >= 25;
+        capHaptics.impact({ style: heavy ? "MEDIUM" : "LIGHT" });
+        return;
+      } catch {
+        // Fallback to web Vibration API
+      }
+    }
     if (navigator.vibrate) {
       try {
         navigator.vibrate(pattern);

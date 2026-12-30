@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">SNAP RING</string>
+    <string name="title_activity_main">SNAP RING</string>
+    <string name="package_name">com.micmuz.snapring</string>
+    <string name="custom_url_scheme">com.micmuz.snapring</string>
+</resources>

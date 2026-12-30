@@ -1,4 +1,5 @@
 import { sound } from "./audio.js";
+import { showRewardedAd } from "./ads-bridge.js";
 
 /* =========================================================
    SNAP RING — Concentric One-Tap Cascade Puzzle Prototype
@@ -163,8 +164,10 @@ const feverLabelEl = document.getElementById("fever-label");
 
 const modeEndlessBtn = document.getElementById("mode-endless");
 const modeDailyBtn = document.getElementById("mode-daily");
+const modeZenBtn = document.getElementById("mode-zen");
 const btnTheme = document.getElementById("btn-theme");
 const btnSound = document.getElementById("btn-sound");
+const btnShapes = document.getElementById("btn-shapes");
 const btnRestart = document.getElementById("btn-restart");
 const btnLeaderboard = document.getElementById("btn-leaderboard");
 
@@ -301,9 +304,15 @@ function getUnlockedThemeKeys() {
   });
 }
 
+const SHAPE_GLYPHS = ["●", "▲", "■", "◆", "★"];
+let showShapes = localStorage.getItem("snapring_shapes") === "1";
+btnShapes.classList.toggle("active", showShapes);
+btnShapes.setAttribute("aria-pressed", String(showShapes));
+
 // Visual Juice
 let particles = [];
 let floaters = [];
+let beatPulses = []; // Expanding radial shockwaves on cascade pops
 let shakeTime = 0;
 let shakeMag = 0;
 let hitStopUntil = 0;
@@ -439,6 +448,9 @@ function updateHUD() {
   if (mode === "daily") {
     ringStatusEl.textContent = `DAILY ${Math.min(ringsSnapped + 1, DAILY_TOTAL_RINGS)}/${DAILY_TOTAL_RINGS}`;
     nextPerkEl.textContent = dailyStreak.count > 0 ? `🔥 ${dailyStreak.count}D` : getTodayKey().slice(5);
+  } else if (mode === "zen") {
+    ringStatusEl.textContent = `ZEN RING ${ringsSnapped + 1}`;
+    nextPerkEl.textContent = "NO FAIL ∞";
   } else {
     ringStatusEl.textContent = `RING ${ringsSnapped + 1}`;
     const toPerk = 10 - (ringsSnapped % 10);
@@ -492,6 +504,7 @@ function resetGame(newMode = mode) {
   scoredThisTurn = false;
   particles = [];
   floaters = [];
+  beatPulses = [];
   state = "playing";
   pendingStep = null;
 
@@ -728,9 +741,16 @@ function checkMatchesAndCascade() {
       }
     }
 
-    // Juice: audio, hit-stop, screen shake, floater
+    // Juice: audio, hit-stop, screen shake, beat pulse, floater
     if (totalPopped > 0) sound.playPop(currentCascade - 1, totalPopped);
     corePulse = 1;
+    beatPulses.push({
+      radius: coreRadius,
+      maxRadius: coreRadius + (MAX_LAYERS + 1.4) * ringWidth,
+      color: currentCascade >= 2 || feverTimer > 0 ? "#FFD166" : theme.coreStroke,
+      alpha: Math.min(0.85, 0.45 + currentCascade * 0.12),
+      width: 2.5 + Math.min(currentCascade * 1.5, 6)
+    });
     hitStopUntil = performance.now() + (currentCascade >= 2 ? 42 : 24);
     shakeTime = 0.14 + Math.min(currentCascade * 0.04, 0.18);
     shakeMag = 3 + Math.min(currentCascade * 2.5, 11);
@@ -772,8 +792,15 @@ function checkMatchesAndCascade() {
     return;
   }
 
-  // Cascade settled — check Danger Line!
+  // Cascade settled — check Danger Line (Zen mode auto-trims outer layer instead of failing!)
   if (maxOccupiedLayer() >= MAX_LAYERS) {
+    if (mode === "zen") {
+      clearOuterLayers(1);
+      spawnFloater(cx, cy - coreRadius - 24, "🌿 ZEN FLOW", "#2EE59D", 16);
+      animTimer = 0.18;
+      pendingStep = finishTurn;
+      return;
+    }
     if (shieldAvailable) {
       shieldAvailable = false;
       clearOuterLayers(2);
@@ -1215,7 +1242,7 @@ function drawArcSegment(sector, layer, colorIdx, scale = 1, flash = 0, angleOffs
 
   ctx.fill();
 
-  // Locked armored sheen + crisp padlock glyph
+  // Locked armored sheen + crisp padlock glyph (or Colorblind shape glyph)
   if (locked) {
     ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
     ctx.lineWidth = 2.2;
@@ -1233,6 +1260,15 @@ function drawArcSegment(sector, layer, colorIdx, scale = 1, flash = 0, angleOffs
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText("🔒", cx + Math.cos(midA) * midR, cy + Math.sin(midA) * midR + 0.5);
+  } else if (showShapes) {
+    const midA = (startA + endA) / 2;
+    const midR = (innerR + outerR) / 2;
+    const glyph = colorIdx === WILD ? "✦" : SHAPE_GLYPHS[colorIdx % SHAPE_GLYPHS.length];
+    ctx.fillStyle = "rgba(11, 15, 26, 0.78)";
+    ctx.font = `900 ${Math.max(10, Math.round(ringWidth * 0.5))}px system-ui, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(glyph, cx + Math.cos(midA) * midR, cy + Math.sin(midA) * midR + 0.5);
   }
 
   if (flash > 0.01) {
@@ -1275,19 +1311,40 @@ function render(now, dt) {
     ctx.stroke();
   }
 
-  // Danger Line (pulses urgently on near-miss layers 5-6)
+  // Expanding Combo Beat Pulse rings
+  for (let i = beatPulses.length - 1; i >= 0; i--) {
+    const bp = beatPulses[i];
+    bp.radius += (bp.maxRadius - bp.radius) * Math.min(1, dt * 7.5) + 85 * dt;
+    bp.alpha -= dt * 1.65;
+    if (bp.alpha <= 0 || bp.radius >= bp.maxRadius) {
+      beatPulses.splice(i, 1);
+      continue;
+    }
+    ctx.save();
+    ctx.strokeStyle = bp.color;
+    ctx.globalAlpha = Math.max(0, bp.alpha);
+    ctx.lineWidth = bp.width;
+    ctx.beginPath();
+    ctx.arc(cx, cy, bp.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Danger Line (hidden in Zen Mode; pulses urgently on near-miss layers 5-6)
   const topLayer = maxOccupiedLayer();
-  const nearDanger = topLayer >= MAX_LAYERS - 2;
-  const pulse = nearDanger ? 0.55 + 0.45 * Math.sin(now * 0.012) : 0.32;
-  ctx.save();
-  ctx.strokeStyle = theme.danger;
-  ctx.globalAlpha = pulse;
-  ctx.lineWidth = nearDanger ? 3 : 2;
-  ctx.setLineDash([8, 7]);
-  ctx.beginPath();
-  ctx.arc(cx, cy, dangerR + 1, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
+  if (mode !== "zen") {
+    const nearDanger = topLayer >= MAX_LAYERS - 2;
+    const pulse = nearDanger ? 0.55 + 0.45 * Math.sin(now * 0.012) : 0.32;
+    ctx.save();
+    ctx.strokeStyle = theme.danger;
+    ctx.globalAlpha = pulse;
+    ctx.lineWidth = nearDanger ? 3 : 2;
+    ctx.setLineDash([8, 7]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, dangerR + 1, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
 
   // Golden Speed Zone (2x overdrive sector beam + outer arc)
   const pointerInZone =
@@ -1429,7 +1486,7 @@ function render(now, dt) {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(
-    currentCascade >= 2 ? `${currentCascade}×` : shieldAvailable ? "🛡️" : `${MAX_LAYERS - topLayer}`,
+    currentCascade >= 2 ? `${currentCascade}×` : mode === "zen" ? "∞" : shieldAvailable ? "🛡️" : `${MAX_LAYERS - topLayer}`,
     cx,
     cy + 1
   );
@@ -1526,23 +1583,33 @@ window.addEventListener("keydown", (e) => {
   }
 });
 
-modeEndlessBtn.addEventListener("click", () => {
-  if (mode === "endless") return;
-  modeEndlessBtn.classList.add("active");
-  modeEndlessBtn.setAttribute("aria-pressed", "true");
-  modeDailyBtn.classList.remove("active");
-  modeDailyBtn.setAttribute("aria-pressed", "false");
-  resetGame("endless");
-});
+function setActiveMode(nextMode) {
+  if (mode === nextMode) return;
+  const buttons = [
+    [modeEndlessBtn, "endless"],
+    [modeDailyBtn, "daily"],
+    [modeZenBtn, "zen"]
+  ];
+  for (const [btn, key] of buttons) {
+    const active = key === nextMode;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", String(active));
+  }
+  resetGame(nextMode);
+  if (nextMode === "daily") showToast(`📅 Daily Ring #${getTodayKey()}`);
+  if (nextMode === "zen") showToast("🌿 Zen Mode — No Danger Line");
+}
 
-modeDailyBtn.addEventListener("click", () => {
-  if (mode === "daily") return;
-  modeDailyBtn.classList.add("active");
-  modeDailyBtn.setAttribute("aria-pressed", "true");
-  modeEndlessBtn.classList.remove("active");
-  modeEndlessBtn.setAttribute("aria-pressed", "false");
-  resetGame("daily");
-  showToast(`📅 Daily Ring #${getTodayKey()}`);
+modeEndlessBtn.addEventListener("click", () => setActiveMode("endless"));
+modeDailyBtn.addEventListener("click", () => setActiveMode("daily"));
+modeZenBtn.addEventListener("click", () => setActiveMode("zen"));
+
+btnShapes.addEventListener("click", () => {
+  showShapes = !showShapes;
+  localStorage.setItem("snapring_shapes", showShapes ? "1" : "0");
+  btnShapes.classList.toggle("active", showShapes);
+  btnShapes.setAttribute("aria-pressed", String(showShapes));
+  showToast(showShapes ? "◆ Colorblind shapes ON" : "◆ Colorblind shapes OFF");
 });
 
 btnTheme.addEventListener("click", () => {
@@ -1599,13 +1666,23 @@ if (!("closedBy" in HTMLDialogElement.prototype)) {
   });
 }
 
-btnRerollPerk.addEventListener("click", () => {
+btnRerollPerk.addEventListener("click", async () => {
+  const res = await showRewardedAd("reroll");
+  if (!res.rewarded) {
+    showToast("Ad unavailable — try again");
+    return;
+  }
   sound.playSnap();
   populatePerkChoices();
   showToast("🎬 Perks rerolled!");
 });
 
-btnSaveRun.addEventListener("click", () => {
+btnSaveRun.addEventListener("click", async () => {
+  const res = await showRewardedAd("save");
+  if (!res.rewarded) {
+    showToast("Ad unavailable — try again");
+    return;
+  }
   usedSave = true;
   gameoverDialog.close("save");
   clearOuterLayers(2);

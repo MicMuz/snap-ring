@@ -18,6 +18,16 @@ A one-tap, zero-text, portrait-mode concentric ring cascade puzzle prototype des
 - **Installable Android PWA** — Fullscreen standalone `manifest.json` + offline Service Worker caching (`sw.js`).
 - **5 Themes** — *Midnight Neon*, *Zen Wood*, *Solar Paper*, plus unlockable *Cyber Glass* and *Sakura Ink*.
 
+## Build Native Android App (Capacitor)
+```bash
+npm install
+npm run android:sync
+npm run android:open   # Opens android/ in Android Studio to build signed .aab / .apk
+```
+
+- **App ID:** `com.micmuz.snapring`
+- **Play Store Kit & Assets:** See `PLAY_STORE_KIT.md`, `privacy.html`, and `store-assets/`.
+
 ## Run Locally
 Serve the directory with any static file server, for example:
 
