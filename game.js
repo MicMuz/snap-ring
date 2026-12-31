@@ -15,7 +15,8 @@ import {
   getJourneyChapter,
   getZodiacBoss,
   evaluateBeatTiming,
-  computeSweepScore
+  computeSweepScore,
+  computeBeatBonus
 } from "./game-core.js";
 import { PUZZLE_STAGES, clonePuzzleBoard, getDailyPuzzleIndex } from "./puzzles.js";
 import { ReplayRecorder } from "./replay-recorder.js";
@@ -367,6 +368,7 @@ let journeyChapterIdx = 0; // Active Journey Mode chapter (0..4)
 let sweepPrevSector = -1; // Previous sector crossed by Rhythm Sweeper arm
 let sweepWaveCombo = 0; // Consecutive sectors sliced by the Rhythm Sweeper arm
 let zoneLastTickSec = 0; // Tracks final-2s Ring Zone countdown heartbeat
+let supernovaTimer = 0; // 16-ray radial starburst on Ring Zone detonation
 const worldParticles = Array.from({ length: 26 }, () => ({
   x: Math.random() * 420,
   y: Math.random() * 680,
@@ -1057,6 +1059,7 @@ function resetGame(newMode = mode) {
   sweepPrevSector = -1;
   sweepWaveCombo = 0;
   zoneLastTickSec = 0;
+  supernovaTimer = 0;
   document.body.classList.remove("zone-active");
   currentBoss = mode === "rush" ? { ...getZodiacBoss(1), hp: getZodiacBoss(1).maxHp, turnsUntilAttack: 4 } : null;
   if (mode === "journey") {
@@ -1169,23 +1172,30 @@ function handleSnap() {
     });
   }
 
-  // v7.0 On-Beat Snapping & Musical Synaesthesia (Groove Multiplier + Zone Charge)
+  // v7.0 & v7.9 On-Beat Snapping & Musical Synaesthesia (PERFECT BEAT! vs ON BEAT! + Groove Milestones)
   if (mode !== "puzzle") {
     const beat = sound.getBeatPhase();
     const timing = evaluateBeatTiming(beat.phase, beat.bpm, 115);
     if (timing.isOnBeat) {
       grooveStreak += 1;
-      const groovePts = Math.round(40 * (1 + Math.min(grooveStreak, 6) * 0.25));
+      const { pts: groovePts, zoneGain } = computeBeatBonus(timing.grade, grooveStreak, feverTimer > 0);
       score += groovePts;
-      zoneMeter = Math.min(100, zoneMeter + (mode === "rhythm" ? 12 : 8));
-      sound.playBeatSnap?.(grooveStreak);
-      spawnFloater(
-        cx,
-        cy + coreRadius + 24,
-        grooveStreak >= 2 ? `♪ ON BEAT ×${grooveStreak}! +${groovePts}` : `♪ ON BEAT! +${groovePts}`,
-        "#38BDF8",
-        15
-      );
+      zoneMeter = Math.min(100, zoneMeter + zoneGain + (mode === "rhythm" ? 4 : 0));
+      if (grooveStreak === 3 || grooveStreak === 5 || grooveStreak === 8) {
+        sound.playGrooveMilestone?.(grooveStreak);
+        showToast(`♪ GROOVE FLOW ×${grooveStreak}!`);
+      } else {
+        sound.playBeatSnap?.(grooveStreak);
+      }
+      const isPerfBeat = timing.grade === "PERFECT";
+      const beatLabel = isPerfBeat
+        ? grooveStreak >= 2
+          ? `♪ PERFECT BEAT ×${grooveStreak}! +${groovePts}`
+          : `♪ PERFECT BEAT! +${groovePts}`
+        : grooveStreak >= 2
+          ? `♪ ON BEAT ×${grooveStreak}! +${groovePts}`
+          : `♪ ON BEAT! +${groovePts}`;
+      spawnFloater(cx, cy + coreRadius + 24, beatLabel, isPerfBeat ? "#FFD166" : "#38BDF8", isPerfBeat ? 16 : 15);
     } else {
       grooveStreak = 0;
     }
@@ -1351,6 +1361,8 @@ function detonateRingZone() {
     scoredThisTurn = true;
     saveBest();
     sound.playZoneDetonate?.(frozenPopped);
+    supernovaTimer = 0.55;
+    hitStopUntil = performance.now() + 85;
     flashColor = "#FFD166";
     flashAlpha = 0.42;
     shakeTime = 0.32;
@@ -2985,7 +2997,7 @@ function render(now, dt) {
     }
   }
 
-  // v7.0 & v7.2 Live BPM Beat-Pulse Ring + 12-Bar Beat-Reactive Spectrum Ring & Groove Aura
+  // v7.0, v7.2, v7.6–v8.0 Live BPM Beat-Pulse, Inward Metronome Ring, Prismatic Spectrum & Boss Telegraph
   const beatInfo = sound.getBeatPhase();
   {
     const beatPulseAlpha = Math.max(0, 1 - beatInfo.phase * 1.45);
@@ -3001,18 +3013,52 @@ function render(now, dt) {
       ctx.restore();
     }
 
-    // v7.2: 12-bar circular spectrum visualizer hugging the core
+    // v7.6 Inward-converging Beat Metronome Ring (flashes white-gold inside the ±115ms sweet spot)
+    if (mode !== "puzzle" && state === "playing") {
+      const inSweetSpot = beatInfo.phase < 0.16 || beatInfo.phase > 0.84;
+      const metroR = coreRadius + (1 - beatInfo.phase) * ringWidth * 1.15;
+      ctx.save();
+      ctx.strokeStyle = inSweetSpot ? "#FFD166" : mode === "rhythm" ? "#38BDF8" : theme.coreStroke;
+      ctx.globalAlpha = inSweetSpot ? 0.85 : mode === "rhythm" || mode === "journey" ? 0.32 : 0.16;
+      ctx.lineWidth = inSweetSpot ? 2.6 : 1.4;
+      ctx.beginPath();
+      ctx.arc(cx, cy, metroR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // v7.7 4-Beat Bar Sub-Bass Downbeat Halo around the outer arena
+    if (beatInfo.barPhase < 0.14 && (mode === "rhythm" || mode === "journey" || feverTimer > 0)) {
+      const barAlpha = (1 - beatInfo.barPhase / 0.14) * 0.24;
+      ctx.save();
+      ctx.strokeStyle = feverTimer > 0 ? "#FFD166" : "#38BDF8";
+      ctx.globalAlpha = barAlpha;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, dangerR + 8, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // v7.2 & v7.8: 12-bar circular spectrum visualizer (prismatic rainbow in Fever Mode!)
     const energy = 0.45 + (1 - beatInfo.phase) * 0.55 + (feverTimer > 0 ? 0.35 : 0) + (zoneTimer > 0 ? 0.4 : 0);
     ctx.save();
-    ctx.strokeStyle = zoneTimer > 0 ? "#FFD166" : grooveStreak >= 3 ? "#38BDF8" : theme.coreStroke;
-    ctx.globalAlpha = zoneTimer > 0 ? 0.72 : grooveStreak >= 3 ? 0.62 : 0.34;
+    ctx.globalAlpha = feverTimer > 0 ? 0.82 : zoneTimer > 0 ? 0.72 : grooveStreak >= 3 ? 0.62 : 0.34;
     ctx.lineWidth = 2.2;
     ctx.lineCap = "round";
     for (let b = 0; b < 12; b++) {
       const a = (b / 12) * Math.PI * 2 - Math.PI / 2;
       const wave = 0.45 + 0.55 * Math.abs(Math.sin(now * 0.0045 + b * 0.9 + beatInfo.phase * Math.PI));
-      const barLen = (3.5 + wave * 7.5 * energy);
+      const barLen = 3.5 + wave * 7.5 * energy;
       const r0 = coreRadius + 2;
+      ctx.strokeStyle =
+        feverTimer > 0
+          ? `hsl(${(now * 0.14 + b * 30) % 360}, 95%, 65%)`
+          : zoneTimer > 0
+            ? "#FFD166"
+            : grooveStreak >= 3
+              ? "#38BDF8"
+              : theme.coreStroke;
       ctx.beginPath();
       ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
       ctx.lineTo(cx + Math.cos(a) * (r0 + barLen), cy + Math.sin(a) * (r0 + barLen));
@@ -3030,6 +3076,43 @@ function render(now, dt) {
       ctx.arc(cx, cy, coreRadius + 5, 0, Math.PI * 2);
       ctx.stroke();
     }
+    ctx.restore();
+  }
+
+  // v7.8 Supernova 16-Ray Starburst on Ring Zone detonation
+  if (supernovaTimer > 0) {
+    supernovaTimer = Math.max(0, supernovaTimer - dt);
+    const t = supernovaTimer / 0.55;
+    ctx.save();
+    ctx.strokeStyle = "#FFD166";
+    ctx.shadowColor = "#C77DFF";
+    ctx.shadowBlur = 12;
+    ctx.globalAlpha = t * 0.85;
+    ctx.lineWidth = 2.5 * t;
+    const innerRay = coreRadius + (1 - t) * ringWidth * 1.4;
+    const outerRay = dangerR + ringWidth * (1.2 - t * 0.4);
+    for (let r = 0; r < 16; r++) {
+      const a = (r / 16) * Math.PI * 2 + (1 - t) * 0.25;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * innerRay, cy + Math.sin(a) * innerRay);
+      ctx.lineTo(cx + Math.cos(a) * outerRay, cy + Math.sin(a) * outerRay);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // v8.0 Connected Boss Attack Telegraph Crimson Halo (when attack is 1 ring away)
+  if (mode === "rush" && currentBoss && currentBoss.turnsUntilAttack === 1 && state === "playing") {
+    ctx.save();
+    ctx.strokeStyle = "#FF4D6D";
+    ctx.shadowColor = "#FF4D6D";
+    ctx.shadowBlur = 14;
+    ctx.globalAlpha = 0.4 + 0.35 * Math.sin(now * 0.016);
+    ctx.lineWidth = 3.2;
+    ctx.setLineDash([12, 8]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, dangerR + 5, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.restore();
   }
 
@@ -4004,7 +4087,7 @@ const importSaveInput = document.getElementById("import-save-input");
 
 if (btnExportSave) {
   btnExportSave.addEventListener("click", () => {
-    const dump = { app: "snap-ring", version: "7.5.0", exportedAt: new Date().toISOString(), data: {} };
+    const dump = { app: "snap-ring", version: "8.0.0", exportedAt: new Date().toISOString(), data: {} };
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (k && k.startsWith("snapring_")) dump.data[k] = localStorage.getItem(k);

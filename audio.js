@@ -1604,6 +1604,30 @@ class SoundEngine {
       osc.stop(t + 0.58);
     });
   }
+
+  playGrooveMilestone(streak = 3) {
+    this.vibrate([12, 16, 20]);
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    const scale = this.kit.notes || PENTATONIC;
+    const rootIdx = streak >= 8 ? 4 : streak >= 5 ? 2 : 0;
+    const chord = [scale[rootIdx], scale[(rootIdx + 2) % scale.length], scale[(rootIdx + 4) % scale.length] * 2];
+    chord.forEach((f, idx) => {
+      const t = now + idx * 0.035;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = idx === 2 ? "sine" : "triangle";
+      osc.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.095, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      if (this.shimmerSend) g.connect(this.shimmerSend);
+      osc.start(t);
+      osc.stop(t + 0.45);
+    });
+  }
 }
 
 export const sound = new SoundEngine();

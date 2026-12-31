@@ -14,7 +14,8 @@ import {
   getJourneyChapter,
   getZodiacBoss,
   evaluateBeatTiming,
-  computeSweepScore
+  computeSweepScore,
+  computeBeatBonus
 } from "../game-core.js";
 
 const emptyBoard = () => Array.from({ length: SECTORS }, () => []);
@@ -237,6 +238,21 @@ test("computeSweepScore scales with sliced count, grooveStreak, waveCombo, and F
   assert.ok(waved > grooved);
   assert.equal(fevered, waved * 2);
 });
+
+test("computeBeatBonus differentiates PERFECT vs GOOD beat grades and scales with Fever", () => {
+  const miss = computeBeatBonus("MISS", 3, false);
+  assert.equal(miss.pts, 0);
+  assert.equal(miss.zoneGain, 0);
+
+  const good = computeBeatBonus("GOOD", 2, false);
+  const perf = computeBeatBonus("PERFECT", 2, false);
+  const perfFever = computeBeatBonus("PERFECT", 2, true);
+  assert.ok(perf.pts > good.pts);
+  assert.equal(perf.zoneGain, 12);
+  assert.equal(good.zoneGain, 8);
+  assert.equal(perfFever.pts, perf.pts * 2);
+});
+
 
 
 

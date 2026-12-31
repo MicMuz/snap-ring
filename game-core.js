@@ -181,5 +181,17 @@ export function computeSweepScore(sliced, grooveStreak = 0, waveCombo = 1, isFev
   return Math.round(sliced * 45 * grooveMult * waveMult * feverMult);
 }
 
+export function computeBeatBonus(grade, grooveStreak = 1, isFever = false) {
+  if (grade !== "PERFECT" && grade !== "GOOD") return { pts: 0, zoneGain: 0 };
+  const base = grade === "PERFECT" ? 60 : 40;
+  const streakMult = 1 + Math.min(Math.max(0, grooveStreak), 8) * 0.25;
+  const feverMult = isFever ? 2 : 1;
+  return {
+    pts: Math.round(base * streakMult * feverMult),
+    zoneGain: grade === "PERFECT" ? 12 : 8
+  };
+}
+
+
 
 

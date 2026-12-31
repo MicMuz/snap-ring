@@ -2,6 +2,29 @@
 
 All notable changes to **SNAP RING** are documented here. Every `.1` release ships a concrete feature or platform upgrade.
 
+## [8.0.0] — 2026-12-31
+- **Rhythm & Effects Iteration 10 — Connected Boss Telegraph Halo, Unit Tests & `v8.0.0` Release:**
+  - Added a pulsing crimson **Boss Attack Telegraph Ring** around the Danger Line in Connected Boss Rush when `currentBoss.turnsUntilAttack === 1`, giving players a clear visual window to trigger Ring Zone or Hold-to-Aim.
+  - Added unit tests for `computeBeatBonus()` (`18/18` passing) and synced `package.json`, `build.gradle` (`versionCode 19`), `sw.js` (`snap-ring-v33`), and `exportSave()` to **`8.0.0`**.
+
+## [7.9.0] — 2026-12-31
+- **Rhythm & Effects Iteration 9 — `PERFECT BEAT!` Timing Grades & `computeBeatBonus()`:**
+  - Upgraded On-Beat snapping with pure `computeBeatBonus()` in `game-core.js`: tight `PERFECT` hits (`≤ 57ms`) award `1.5×` Groove points (`♪ PERFECT BEAT!`) and `+12%` Zone meter vs `GOOD` (`♪ ON BEAT!`, `+8%`).
+
+## [7.8.0] — 2026-12-31
+- **Rhythm & Effects Iteration 8 — Fever Prismatic Spectrum & Supernova 16-Ray Starburst:**
+  - Upgraded the 12-bar circular spectrum ring to cycle prismatic HSL rainbow hues during Fever Mode.
+  - Added a 16-ray radial **Supernova Starburst** + `85ms` dramatic hit-stop on Ring Zone detonation.
+
+## [7.7.0] — 2026-12-31
+- **Rhythm & Effects Iteration 7 — Groove Milestone Chord Swells & 4-Beat Sub-Bass Arena Pulse:**
+  - Added `playGrooveMilestone()` harmonic 3-voice chord swells at `3×`, `5×`, and `8×` consecutive On-Beat snaps.
+  - Added a soft outer-arena downbeat halo on beat 1 of every 4-beat bar in Rhythm, Journey, and Fever states.
+
+## [7.6.0] — 2026-12-31
+- **Rhythm & Effects Iteration 6 — Inward-Converging Beat Metronome Ring:**
+  - Added a sleek inward-collapsing metronome timing ring around the core that flashes bright white-gold inside the `±115ms` On-Beat sweet spot for intuitive visual rhythm play.
+
 ## [7.5.0] — 2026-12-31
 - **Rhythm & Effects Iteration 5 — Chapter Morph Harmonics, Unit Tests & `v7.5.0` Release:**
   - Added lush pentatonic `playChapterMorph()` arpeggio and `playZoneTick()` countdown heartbeat in `audio.js`.
