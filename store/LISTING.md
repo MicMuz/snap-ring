@@ -1,9 +1,9 @@
-# SNAP RING — Google Play Store Listing (v10.8.0)
+# SNAP RING — Google Play Store Listing (v1.0.0)
 
 ## App Identity
 - **Title (≤30 chars):** `SNAP RING: One-Tap Puzzle` *(25 chars)*
 - **Package ID:** `com.micmuz.snapring`
-- **Version:** `10.8.0` (`versionCode 31`)
+- **Version:** `1.0.0` (`versionCode 32`)
 - **Min / Target SDK:** `API 23` (Android 6.0) / `API 35` (Android 15)
 - **Category:** Games → Puzzle / Arcade
 - **Tags:** One-tap, Puzzle, Rhythm, Arcade, Offline, Minimalist, High Score
@@ -36,11 +36,11 @@ Wait for the spinning outer ring to line up, **tap anywhere to snap it inward**,
 - **Accessibility & Control:** Visual first-launch tutorial, **Match Preview** toggle, Colorblind shapes, High Contrast mode, Left-Handed layout, Spin Speed presets, and Hold-to-Aim slow spin.
 - **Offline Ready:** Auto-save/resume, per-mode leaderboards, save backup export/import, and `.webm` replay clips.
 
-## What's New in v10.8.0
-- **Visual Tutorial:** Added 3-card SVG diagrams showing **BESIDE**, **STACKED**, and **BOTH / L-SHAPE** clears + first-launch quick guide.
-- **Zero-Bounce Crisp Snaps:** Removed spring overshoot for ultra-tight, instant-settling ring landings.
-- **Basic Classic Mode & Match Preview Toggle:** Play the pure original prototype or toggle live match preview outlines in Settings.
-- **25-Iteration Studio Audio Overhaul & Fixed Debug Keystore:** Upgraded stereo stems, filter breathing, theme-scale chimes, and in-place updates.
+## What's New in v1.0.0
+- Official public release of **SNAP RING**!
+- 10 game modes (including Basic Classic, Journey, Rhythm Sweeper, Connected Boss Rush & 30 Puzzles).
+- Visual first-launch tutorial with SVG clear diagrams (**BESIDE**, **STACKED**, **BOTH / L-SHAPE**).
+- Crisp zero-bounce snaps, Match Preview toggle, 8 themes, and 6 stereo studio soundtrack stems.
 
 ## Data Safety Summary
 - **Data collected:** None by default (scores, streaks, settings, and replays stay on device via `localStorage`).

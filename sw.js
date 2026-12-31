@@ -1,4 +1,4 @@
-const CACHE_NAME = "snap-ring-v45";
+const CACHE_NAME = "snap-ring-v46";
 const ASSETS = [
   "./",
   "./index.html",

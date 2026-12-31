@@ -2,6 +2,11 @@
 
 All notable changes to **SNAP RING** are documented here. Every `.1` release ships a concrete feature or platform upgrade.
 
+## [1.0.0] — 2026-12-31 (Official Public Release)
+- **Production Release Version:** Rebased public `versionName` to **`1.0.0`** (keeping Android `versionCode` strictly monotonic at **`32`** for seamless in-place updates and Google Play Console compliance).
+- Includes all features from internal milestones `v1.0`–`v10.8.0`: 10 game modes (Endless, Basic Classic, Journey, Rhythm Sweeper, Daily, Weekly, Blitz 60s, Connected Boss Rush, 30 Puzzles, Zen), Ring Zone & Supernova, Rank Grades (`S+`–`C`), 8 themes, 25-iteration studio audio with 6 stereo WAV stems, visual SVG tutorial, Match Preview toggle, zero-bounce crisp snaps, and fixed debug signing keystore.
+- Synced `package.json`, `android/app/build.gradle` (`versionCode 32`, `1.0.0`), `sw.js` (`snap-ring-v46`), `exportSave()`, and `store/LISTING.md`.
+
 ## [10.8.0] — 2026-12-31
 - **Visual Tutorial — How Rings Clear (`#help-dialog`):**
   - Added a 3-card SVG visual diagram showing all 3 valid clear types: **BESIDE** (3+ side-by-side around the same ring), **STACKED** (3+ overlapping in the same slice), and **BOTH / L-SHAPE** (any connected touching group).
