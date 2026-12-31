@@ -1562,6 +1562,48 @@ class SoundEngine {
     osc.start(now);
     osc.stop(now + 0.28);
   }
+
+  playZoneTick(secsLeft = 2) {
+    this.vibrate(12);
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    const freq = secsLeft <= 1 ? 1046.5 : 783.99;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(freq, now);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.12, now + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+    osc.connect(g);
+    g.connect(this.sfxGain);
+    if (this.shimmerSend) g.connect(this.shimmerSend);
+    osc.start(now);
+    osc.stop(now + 0.18);
+  }
+
+  playChapterMorph() {
+    this.vibrate([12, 20, 22]);
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    const notes = this.kit.notes || PENTATONIC;
+    const arp = [notes[0], notes[2], notes[4], notes[5], notes[7] || notes[4] * 2];
+    arp.forEach((f, idx) => {
+      const t = now + idx * 0.065;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(f * 1.5, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.1, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      if (this.shimmerSend) g.connect(this.shimmerSend);
+      osc.start(t);
+      osc.stop(t + 0.58);
+    });
+  }
 }
 
 export const sound = new SoundEngine();

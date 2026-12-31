@@ -14,7 +14,8 @@ import {
   JOURNEY_CHAPTERS,
   getJourneyChapter,
   getZodiacBoss,
-  evaluateBeatTiming
+  evaluateBeatTiming,
+  computeSweepScore
 } from "./game-core.js";
 import { PUZZLE_STAGES, clonePuzzleBoard, getDailyPuzzleIndex } from "./puzzles.js";
 import { ReplayRecorder } from "./replay-recorder.js";
@@ -364,6 +365,16 @@ let zoneFrozenCount = 0; // Count of cells frozen during current Ring Zone
 let grooveStreak = 0; // Consecutive On-Beat snaps
 let journeyChapterIdx = 0; // Active Journey Mode chapter (0..4)
 let sweepPrevSector = -1; // Previous sector crossed by Rhythm Sweeper arm
+let sweepWaveCombo = 0; // Consecutive sectors sliced by the Rhythm Sweeper arm
+let zoneLastTickSec = 0; // Tracks final-2s Ring Zone countdown heartbeat
+const worldParticles = Array.from({ length: 26 }, () => ({
+  x: Math.random() * 420,
+  y: Math.random() * 680,
+  r: 30 + Math.random() * 220,
+  a: Math.random() * Math.PI * 2,
+  sp: 0.35 + Math.random() * 0.65,
+  phase: Math.random() * Math.PI * 2
+}));
 let currentBoss = null; // Active Zodiac Boss in Connected Boss Rush
 let selectedCoreSkin = localStorage.getItem("snapring_core_skin") || "classic";
 let lbViewMode = "endless";
@@ -1044,6 +1055,8 @@ function resetGame(newMode = mode) {
   grooveStreak = 0;
   journeyChapterIdx = 0;
   sweepPrevSector = -1;
+  sweepWaveCombo = 0;
+  zoneLastTickSec = 0;
   document.body.classList.remove("zone-active");
   currentBoss = mode === "rush" ? { ...getZodiacBoss(1), hp: getZodiacBoss(1).maxHp, turnsUntilAttack: 4 } : null;
   if (mode === "journey") {
@@ -1360,7 +1373,10 @@ function detonateRingZone() {
 }
 
 function sweepRhythmSector(sector) {
-  if (mode !== "rhythm" || !board[sector] || board[sector].length === 0) return;
+  if (mode !== "rhythm" || !board[sector] || board[sector].length === 0) {
+    sweepWaveCombo = 0;
+    return;
+  }
   const toRemove = new Set();
   let sliced = 0;
   const theme = currentTheme();
@@ -1373,18 +1389,21 @@ function sweepRhythmSector(sector) {
       spawnParticles(pos.x, pos.y, theme.colors[cell.color] || "#38BDF8", 10);
     }
   }
-  if (sliced === 0) return;
+  if (sliced === 0) {
+    sweepWaveCombo = 0;
+    return;
+  }
+  sweepWaveCombo += 1;
   board = collapseBoard(board, toRemove);
   sectorFlash[sector] = 1;
-  const grooveMult = 1 + Math.min(grooveStreak, 6) * 0.25;
-  const feverMult = feverTimer > 0 ? 2 : 1;
-  const pts = Math.round(sliced * 45 * grooveMult * feverMult);
+  const pts = computeSweepScore(sliced, grooveStreak, sweepWaveCombo, feverTimer > 0);
   score += pts;
-  zoneMeter = Math.min(100, zoneMeter + sliced * 5);
+  zoneMeter = Math.min(100, zoneMeter + sliced * 5 + sweepWaveCombo * 3);
   saveBest();
-  sound.playSweepSlice?.(Math.min(8, sliced + grooveStreak));
+  sound.playSweepSlice?.(Math.min(8, sliced + sweepWaveCombo + grooveStreak));
   const p = cellCenter(sector, Math.max(0, board[sector].length));
-  spawnFloater(p.x, p.y - 10, `🎵 SLICE +${pts}`, "#38BDF8", 17);
+  const label = sweepWaveCombo >= 2 ? `🎵 WAVE ×${sweepWaveCombo}! +${pts}` : `🎵 SLICE +${pts}`;
+  spawnFloater(p.x, p.y - 10, label, sweepWaveCombo >= 2 ? "#FFD166" : "#38BDF8", sweepWaveCombo >= 2 ? 19 : 17);
   updateHUD();
 }
 
@@ -1823,7 +1842,7 @@ function finishTurn() {
       applyThemeByKey(ch.theme);
       flashColor = "#C77DFF";
       flashAlpha = 0.28;
-      sound.playLevelUp?.();
+      sound.playChapterMorph?.();
       showMilestoneBanner(ch.icon, `CHAPTER ${ch.index + 1}: ${ch.name.toUpperCase()}`, `${ch.bpm} BPM • World Evolved`);
     }
   }
@@ -2633,6 +2652,73 @@ function render(now, dt) {
   // Mode-adaptive soft atmospheric radial backdrop glow (Passes 1-7)
   ctx.save();
   const bgGlow = ctx.createRadialGradient(cx, cy, coreRadius * 0.35, cx, cy, Math.min(w, h) * 0.58);
+  const worldKind =
+    mode === "journey"
+      ? getJourneyChapter(ringsSnapped).particle
+      : theme.name === "Deep Ocean"
+        ? "bubble"
+        : theme.name === "Sakura Bloom"
+          ? "petal"
+          : theme.name === "Ember Forge"
+            ? "ember"
+            : theme.name === "Cyber Pulse"
+              ? "star"
+              : "grid";
+  const beatKick = 1 + Math.max(0, 1 - sound.getBeatPhase().phase * 2) * 0.45;
+  for (let i = 0; i < worldParticles.length; i++) {
+    const p = worldParticles[i];
+    if (worldKind === "star") {
+      p.r += (36 + p.sp * 42) * beatKick * dt;
+      const maxR = Math.max(w, h) * 0.62;
+      if (p.r > maxR) {
+        p.r = coreRadius * 0.6;
+        p.a = Math.random() * Math.PI * 2;
+      }
+      const x1 = cx + Math.cos(p.a) * p.r;
+      const y1 = cy + Math.sin(p.a) * p.r;
+      const x2 = cx + Math.cos(p.a) * (p.r + 7 + p.sp * 8);
+      const y2 = cy + Math.sin(p.a) * (p.r + 7 + p.sp * 8);
+      ctx.strokeStyle = "rgba(199, 125, 255, 0.34)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    } else {
+      const dirY = worldKind === "petal" ? 1 : -1;
+      p.y += dirY * (16 + p.sp * 24) * beatKick * dt;
+      p.x += Math.sin(now * 0.0016 + p.phase) * (worldKind === "petal" ? 22 : 8) * dt;
+      if (p.y < -12) { p.y = h + 12; p.x = Math.random() * w; }
+      if (p.y > h + 12) { p.y = -12; p.x = Math.random() * w; }
+      if (p.x < -12) p.x = w + 12;
+      if (p.x > w + 12) p.x = -12;
+      ctx.save();
+      ctx.globalAlpha = worldKind === "grid" ? 0.14 : 0.28;
+      if (worldKind === "bubble") {
+        ctx.strokeStyle = "#38BDF8";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 2.5 + p.sp * 4, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (worldKind === "petal") {
+        ctx.translate(p.x, p.y);
+        ctx.rotate(now * 0.0015 + p.phase);
+        ctx.fillStyle = "#FDA4AF";
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 4.5, 2.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (worldKind === "ember") {
+        ctx.fillStyle = p.sp > 0.5 ? "#FFD166" : "#FF5E6C";
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 1.8 + p.sp * 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = theme.coreStroke;
+        ctx.fillRect(p.x, p.y, 1.5, 8 + p.sp * 10);
+      }
+      ctx.restore();
+    }
+  }
   const bgTint =
     feverTimer > 0
       ? "rgba(255, 209, 102, 0.16)"
@@ -2863,7 +2949,7 @@ function render(now, dt) {
         ctx.restore();
       }
 
-      // v7.0 Ring Zone frozen cells (gold/violet crystalline lock) & Rhythm Sweeper marked cells
+      // v7.0 & v7.4 Ring Zone frozen cells (gold/violet lock + energy tether to core) & Rhythm Sweeper marked cells
       if (cell.zoneFrozen || cell.sweepMarked) {
         const gapAngle = 0.055;
         const startA = s * SECTOR_ANGLE - Math.PI / 2 + gapAngle / 2;
@@ -2881,12 +2967,25 @@ function render(now, dt) {
         ctx.globalAlpha = 0.72 + 0.25 * Math.sin(now * 0.018);
         ctx.lineWidth = 2.5;
         ctx.stroke();
+
+        // v7.4 Energy tether arc pulling frozen gold cells toward the core
+        if (cell.zoneFrozen) {
+          const midA = (startA + endA) / 2;
+          const midR = (innerR + outerR) / 2;
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(midA) * coreRadius, cy + Math.sin(midA) * coreRadius);
+          ctx.lineTo(cx + Math.cos(midA) * midR, cy + Math.sin(midA) * midR);
+          ctx.strokeStyle = "#C77DFF";
+          ctx.globalAlpha = 0.32 + 0.22 * Math.sin(now * 0.02 + s);
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+        }
         ctx.restore();
       }
     }
   }
 
-  // v7.0 Live BPM Beat-Pulse Ring around the core (musical synaesthesia)
+  // v7.0 & v7.2 Live BPM Beat-Pulse Ring + 12-Bar Beat-Reactive Spectrum Ring & Groove Aura
   const beatInfo = sound.getBeatPhase();
   {
     const beatPulseAlpha = Math.max(0, 1 - beatInfo.phase * 1.45);
@@ -2901,9 +3000,40 @@ function render(now, dt) {
       ctx.stroke();
       ctx.restore();
     }
+
+    // v7.2: 12-bar circular spectrum visualizer hugging the core
+    const energy = 0.45 + (1 - beatInfo.phase) * 0.55 + (feverTimer > 0 ? 0.35 : 0) + (zoneTimer > 0 ? 0.4 : 0);
+    ctx.save();
+    ctx.strokeStyle = zoneTimer > 0 ? "#FFD166" : grooveStreak >= 3 ? "#38BDF8" : theme.coreStroke;
+    ctx.globalAlpha = zoneTimer > 0 ? 0.72 : grooveStreak >= 3 ? 0.62 : 0.34;
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = "round";
+    for (let b = 0; b < 12; b++) {
+      const a = (b / 12) * Math.PI * 2 - Math.PI / 2;
+      const wave = 0.45 + 0.55 * Math.abs(Math.sin(now * 0.0045 + b * 0.9 + beatInfo.phase * Math.PI));
+      const barLen = (3.5 + wave * 7.5 * energy);
+      const r0 = coreRadius + 2;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+      ctx.lineTo(cx + Math.cos(a) * (r0 + barLen), cy + Math.sin(a) * (r0 + barLen));
+      ctx.stroke();
+    }
+
+    // Groove Flow Aura halo at 3+ consecutive On-Beat snaps
+    if (grooveStreak >= 3) {
+      ctx.strokeStyle = "#38BDF8";
+      ctx.shadowColor = "#38BDF8";
+      ctx.shadowBlur = 12;
+      ctx.globalAlpha = 0.35 + 0.25 * Math.sin(now * 0.012);
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, coreRadius + 5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
-  // v7.0 Rhythm Sweeper Mode: glowing radial beat-sweeper arm (1 bar = 360°)
+  // v7.0 & v7.3 Rhythm Sweeper Mode: luminous fading cyan wedge trail + radial beat-sweeper arm (1 bar = 360°)
   if (mode === "rhythm") {
     const sweepAngle = beatInfo.barPhase * Math.PI * 2 - Math.PI / 2;
     const sweepSector = Math.floor(beatInfo.barPhase * SECTORS) % SECTORS;
@@ -2911,14 +3041,26 @@ function render(now, dt) {
       sweepPrevSector = sweepSector;
       sweepRhythmSector(sweepSector);
     }
+    const sweepOuter = dangerR + ringWidth * 0.65;
     ctx.save();
+    // Fading 0.42 rad wedge trail behind the sweeper beam
+    for (let k = 0; k < 4; k++) {
+      const trailEnd = sweepAngle - k * 0.1;
+      const trailStart = trailEnd - 0.11;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, sweepOuter, trailStart, trailEnd);
+      ctx.closePath();
+      ctx.fillStyle = `rgba(56, 189, 248, ${(0.16 - k * 0.036).toFixed(3)})`;
+      ctx.fill();
+    }
     ctx.strokeStyle = "#38BDF8";
     ctx.shadowColor = "#38BDF8";
     ctx.shadowBlur = 14;
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 3.2;
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(sweepAngle) * coreRadius, cy + Math.sin(sweepAngle) * coreRadius);
-    ctx.lineTo(cx + Math.cos(sweepAngle) * (dangerR + ringWidth * 0.65), cy + Math.sin(sweepAngle) * (dangerR + ringWidth * 0.65));
+    ctx.lineTo(cx + Math.cos(sweepAngle) * sweepOuter, cy + Math.sin(sweepAngle) * sweepOuter);
     ctx.stroke();
     ctx.restore();
   }
@@ -2974,12 +3116,33 @@ function render(now, dt) {
     }
   }
 
-  // v7.0 Ring Zone countdown timer
-  if (zoneTimer > 0 && state === "playing") {
-    zoneTimer = Math.max(0, zoneTimer - dt);
-    if (btnZone) btnZone.textContent = `⚡ ZONE ${Math.ceil(zoneTimer)}s`;
-    if (zoneTimer <= 0) {
-      detonateRingZone();
+  // v7.0 & v7.4 Ring Zone countdown timer + outer drain arc + final-2s heartbeat
+  if (zoneTimer > 0) {
+    const zoneRatio = Math.max(0, Math.min(1, zoneTimer / ZONE_DURATION));
+    ctx.save();
+    ctx.strokeStyle = "#FFD166";
+    ctx.shadowColor = "#C77DFF";
+    ctx.shadowBlur = 14;
+    ctx.lineWidth = 4;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(cx, cy, dangerR + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * zoneRatio);
+    ctx.stroke();
+    ctx.restore();
+
+    if (state === "playing") {
+      zoneTimer = Math.max(0, zoneTimer - dt);
+      const secsLeft = Math.ceil(zoneTimer);
+      if (btnZone) btnZone.textContent = `⚡ ZONE ${secsLeft}s`;
+      if (secsLeft <= 2 && secsLeft > 0 && secsLeft !== zoneLastTickSec) {
+        zoneLastTickSec = secsLeft;
+        sound.playZoneTick?.(secsLeft);
+        corePulse = Math.max(corePulse, 0.75);
+      }
+      if (zoneTimer <= 0) {
+        zoneLastTickSec = 0;
+        detonateRingZone();
+      }
     }
   }
 
@@ -3841,7 +4004,7 @@ const importSaveInput = document.getElementById("import-save-input");
 
 if (btnExportSave) {
   btnExportSave.addEventListener("click", () => {
-    const dump = { app: "snap-ring", version: "7.0.0", exportedAt: new Date().toISOString(), data: {} };
+    const dump = { app: "snap-ring", version: "7.5.0", exportedAt: new Date().toISOString(), data: {} };
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (k && k.startsWith("snapring_")) dump.data[k] = localStorage.getItem(k);

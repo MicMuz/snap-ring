@@ -13,7 +13,8 @@ import {
   JOURNEY_CHAPTERS,
   getJourneyChapter,
   getZodiacBoss,
-  evaluateBeatTiming
+  evaluateBeatTiming,
+  computeSweepScore
 } from "../game-core.js";
 
 const emptyBoard = () => Array.from({ length: SECTORS }, () => []);
@@ -224,5 +225,18 @@ test("evaluateBeatTiming grades on-beat and off-beat taps accurately", () => {
   assert.equal(offBeat.isOnBeat, false);
   assert.equal(offBeat.grade, "MISS");
 });
+
+test("computeSweepScore scales with sliced count, grooveStreak, waveCombo, and Fever", () => {
+  assert.equal(computeSweepScore(0, 3, 2, true), 0);
+  const base = computeSweepScore(3, 0, 1, false);
+  const grooved = computeSweepScore(3, 4, 1, false);
+  const waved = computeSweepScore(3, 4, 3, false);
+  const fevered = computeSweepScore(3, 4, 3, true);
+  assert.equal(base, 135);
+  assert.ok(grooved > base);
+  assert.ok(waved > grooved);
+  assert.equal(fevered, waved * 2);
+});
+
 
 

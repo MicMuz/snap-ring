@@ -173,4 +173,13 @@ export function evaluateBeatTiming(beatPhase, bpm = 100, windowMs = 115) {
   return { distMs, isOnBeat, grade };
 }
 
+export function computeSweepScore(sliced, grooveStreak = 0, waveCombo = 1, isFever = false) {
+  if (sliced <= 0) return 0;
+  const grooveMult = 1 + Math.min(Math.max(0, grooveStreak), 6) * 0.25;
+  const waveMult = 1 + Math.min(Math.max(0, waveCombo - 1), 5) * 0.35;
+  const feverMult = isFever ? 2 : 1;
+  return Math.round(sliced * 45 * grooveMult * waveMult * feverMult);
+}
+
+
 

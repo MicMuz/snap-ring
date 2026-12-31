@@ -2,6 +2,30 @@
 
 All notable changes to **SNAP RING** are documented here. Every `.1` release ships a concrete feature or platform upgrade.
 
+## [7.5.0] — 2026-12-31
+- **Rhythm & Effects Iteration 5 — Chapter Morph Harmonics, Unit Tests & `v7.5.0` Release:**
+  - Added lush pentatonic `playChapterMorph()` arpeggio and `playZoneTick()` countdown heartbeat in `audio.js`.
+  - Added unit test for `computeSweepScore()` (`17/17` passing) and synced `package.json`, `build.gradle` (`versionCode 18`), `sw.js` (`snap-ring-v32`), and `exportSave()` to **`7.5.0`**.
+
+## [7.4.0] — 2026-12-31
+- **Rhythm & Effects Iteration 4 — Ring Zone Overdrive Visuals & Countdown Heartbeat:**
+  - Added a golden-violet circular **Zone Drain Arc** around the outer Danger Line during Ring Zone so remaining time is readable without looking away from the board.
+  - Added shimmering **energy tether arcs** pulling frozen golden clusters toward the core, plus a rising **final-2s heartbeat tick** before Supernova detonation.
+
+## [7.3.0] — 2026-12-31
+- **Rhythm & Effects Iteration 3 — Rhythm Sweeper Wedge Trail & Wave-Combo Escalation:**
+  - Added a luminous fading `0.42 rad` cyan wedge trail behind the Rhythm Sweeper arm (*Lumines*-style visual readability).
+  - Added consecutive-sector **Wave Combo** escalation (`🎵 WAVE ×N!`) powered by pure `computeSweepScore()` in `game-core.js` with rising pentatonic slice chimes.
+
+## [7.2.0] — 2026-12-31
+- **Rhythm & Effects Iteration 2 — 12-Bar Beat-Reactive Spectrum Ring & Groove Aura:**
+  - Added a 60fps 12-bar circular audio-reactive spectrum visualizer hugging the core, locked to the live BPM beat clock and Fever/Zone intensity.
+  - Ignited a glowing cyan **Groove Flow Aura** halo around the core at `3+` consecutive On-Beat snaps.
+
+## [7.1.0] — 2026-12-31
+- **Rhythm & Effects Iteration 1 — Live Journey World Ambient Particles:**
+  - Added a zero-GC pooled 26-particle beat-reactive ambient world renderer behind the board that adapts live to each Journey chapter (*Deep Ocean* bubbles, *Sakura Drift* petals, *Neon City* streaks, *Solar Ember* sparks, *Supernova* radial warp starfield).
+
 ## [7.0.0] — 2026-12-31
 - **Rhythm & Effect Update (Inspired by *Tetris Effect: Connected* & *Lumines*):**
   - **⚡ RING ZONE (Bullet-Time Freeze & Supernova Detonation):** Cascades, Perfect Snaps, and On-Beat Snaps charge a `0–100%` Zone meter (`#btn-zone` / `X`). Activating Ring Zone slows spin to `0.45×`, sweeps music into a cosmic low-pass filter, and freezes matched clusters in gold until detonation (`✨ SUPERNOVA ×N!`).
