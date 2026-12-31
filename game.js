@@ -4032,10 +4032,21 @@ if (btnHelp && helpDialog) {
   });
 }
 if (btnCloseHelp && helpDialog) {
-  btnCloseHelp.addEventListener("click", () => helpDialog.close("close"));
+  btnCloseHelp.addEventListener("click", () => {
+    localStorage.setItem("snapring_seen_tutorial", "1");
+    helpDialog.close("close");
+  });
 }
 if (btnHelpGotit && helpDialog) {
-  btnHelpGotit.addEventListener("click", () => helpDialog.close("ok"));
+  btnHelpGotit.addEventListener("click", () => {
+    localStorage.setItem("snapring_seen_tutorial", "1");
+    helpDialog.close("ok");
+  });
+}
+if (helpDialog) {
+  helpDialog.addEventListener("close", () => {
+    localStorage.setItem("snapring_seen_tutorial", "1");
+  });
 }
 
 btnShapes.addEventListener("click", () => {
@@ -4316,7 +4327,7 @@ const importSaveInput = document.getElementById("import-save-input");
 
 if (btnExportSave) {
   btnExportSave.addEventListener("click", () => {
-    const dump = { app: "snap-ring", version: "10.7.2", exportedAt: new Date().toISOString(), data: {} };
+    const dump = { app: "snap-ring", version: "10.8.0", exportedAt: new Date().toISOString(), data: {} };
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (k && k.startsWith("snapring_")) dump.data[k] = localStorage.getItem(k);
@@ -4815,6 +4826,15 @@ if (urlChallenge) {
   resetGame("endless");
 }
 requestAnimationFrame(loop);
+
+// Auto-show visual tutorial once on first launch so new players immediately see how rings clear
+if (helpDialog && localStorage.getItem("snapring_seen_tutorial") !== "1" && !challengeSeed) {
+  setTimeout(() => {
+    if (helpDialog && !helpDialog.open && !gameoverDialog.open) {
+      helpDialog.showModal();
+    }
+  }, 350);
+}
 
 // Auto-start music + opening startup chime (works immediately on Android APK; unlocks on first touch on Web)
 const unlockOpeningAudio = () => sound.unlock(true);

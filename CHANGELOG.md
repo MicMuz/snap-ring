@@ -2,6 +2,13 @@
 
 All notable changes to **SNAP RING** are documented here. Every `.1` release ships a concrete feature or platform upgrade.
 
+## [10.8.0] — 2026-12-31
+- **Visual Tutorial — How Rings Clear (`#help-dialog`):**
+  - Added a 3-card SVG visual diagram showing all 3 valid clear types: **BESIDE** (3+ side-by-side around the same ring), **STACKED** (3+ overlapping in the same slice), and **BOTH / L-SHAPE** (any connected touching group).
+  - Added a concise 3-step guide (Spin & Tap, Pop & Collapse, Danger Line at Layer 9) plus an updated first-tap hint (`TAP TO SNAP • 3+ BESIDE OR STACKED`).
+  - Auto-shows once on first launch (`snapring_seen_tutorial`) and remains accessible anytime via `?` or `H`.
+- Bumped `package.json`, `build.gradle` (`versionCode 31`), `sw.js` (`snap-ring-v45`), and `exportSave()` to **`10.8.0`**.
+
 ## [10.7.2] — 2026-12-31
 - **Removed Annoying Snap Bounce:** Replaced the heavily underdamped radial spring physics (`curLayerVel`, damping ratio `ζ ≈ 0.087` that caused arcs to overshoot and wobble on every tap) with a crisp, frame-rate-independent exponential ease-out landing (`1 - Math.exp(-22 * dt)`) — **zero overshoot, zero wobble**. Also toned down initial landed arc scale from `1.14` to a subtle `1.03`.
 - Bumped `package.json`, `build.gradle` (`versionCode 30`), `sw.js` (`snap-ring-v44`), and `exportSave()` to **`10.7.2`**.

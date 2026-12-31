@@ -927,6 +927,49 @@ body.fever-active .phone-stage {
   margin-top: 2px;
 }
 
+.tutorial-lead {
+  margin: 4px 0 10px;
+  font-size: 0.82rem;
+  line-height: 1.35;
+  color: var(--text);
+  text-align: center;
+}
+
+.tutorial-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tutorial-card {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 8px 4px 7px;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  text-align: center;
+}
+
+.tutorial-card svg {
+  width: 100%;
+  max-width: 92px;
+  height: auto;
+}
+
+.tutorial-card strong {
+  font-size: 0.66rem;
+  letter-spacing: 0.03em;
+  color: var(--accent);
+}
+
+.tutorial-card span {
+  font-size: 0.62rem;
+  color: var(--muted);
+  line-height: 1.2;
+}
+
 @media (max-width: 380px) {
   .hud-right { gap: 4px; }
   .icon-btn { width: 32px; height: 32px; font-size: 0.88rem; }
