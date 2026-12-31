@@ -506,7 +506,21 @@ class SoundEngine {
   playStartupChime() {
     if (!this._ready()) return;
     const now = this.ctx.currentTime;
-    const chord = [261.63, 329.63, 392.0, 523.25, 659.25];
+    // SD-21: Theme-scale quantized stereo opening fanfare with warm sub-root anchor
+    const scale = this.kit.notes || PENTATONIC;
+    const chord = [scale[0], scale[2], scale[4], scale[5], scale[7] || scale[4] * 2];
+    const sub = this.ctx.createOscillator();
+    const sg = this.ctx.createGain();
+    sub.type = "sine";
+    sub.frequency.setValueAtTime(chord[0] * 0.5, now);
+    sg.gain.setValueAtTime(0.0001, now);
+    sg.gain.linearRampToValueAtTime(0.12, now + 0.04);
+    sg.gain.exponentialRampToValueAtTime(0.0001, now + 0.72);
+    sub.connect(sg);
+    sg.connect(this.sfxGain);
+    sub.start(now);
+    sub.stop(now + 0.75);
+
     chord.forEach((f, idx) => {
       const t = now + idx * 0.055;
       const osc = this.ctx.createOscillator();
@@ -515,12 +529,12 @@ class SoundEngine {
       osc.frequency.setValueAtTime(f, t);
       g.gain.setValueAtTime(0.0001, t);
       g.gain.linearRampToValueAtTime(idx === 4 ? 0.12 : 0.095, t + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.65);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.68);
       osc.connect(g);
-      g.connect(this.sfxGain);
+      g.connect(this._panNode((idx - 2) * 0.22));
       if (this.shimmerSend) g.connect(this.shimmerSend);
       osc.start(t);
-      osc.stop(t + 0.68);
+      osc.stop(t + 0.72);
     });
   }
 
@@ -763,9 +777,13 @@ class SoundEngine {
     }
 
     // Gentle Fever sidechain pump on beat-heads for grooving energy
-    if (this.musicFever && !this.musicPaused && (beatInBar === 0 || beatInBar === 2 || beatInBar === 4 || beatInBar === 6)) {
+    if (this.musicFever && !this.musicPaused && !this.zoneActive && (beatInBar === 0 || beatInBar === 2 || beatInBar === 4 || beatInBar === 6)) {
       this.musicFilter.frequency.setValueAtTime(3200, t);
       this.musicFilter.frequency.exponentialRampToValueAtTime(6800, t + this._stepDuration() * 1.4);
+    } else if (!this.musicPaused && !this.zoneActive && (this.musicMode === "rhythm" || this.musicMode === "journey") && (beatInBar === 0 || beatInBar === 4)) {
+      // SD-25: Subtle downbeat filter breathing in Rhythm & Journey modes
+      this.musicFilter.frequency.setValueAtTime(3600, t);
+      this.musicFilter.frequency.exponentialRampToValueAtTime(5200, t + this._stepDuration() * 1.6);
     }
 
     // Evolving melodic arpeggio / droplets (fuller presence + stereo pan)
@@ -1217,6 +1235,18 @@ class SoundEngine {
       osc.start(t);
       osc.stop(t + 0.15);
     });
+    // SD-23c: Subtle 880 Hz warning sonar ping so danger cuts through phone speakers
+    const ping = this.ctx.createOscillator();
+    const pg = this.ctx.createGain();
+    ping.type = "sine";
+    ping.frequency.setValueAtTime(880, now);
+    pg.gain.setValueAtTime(0.0001, now);
+    pg.gain.linearRampToValueAtTime(0.036, now + 0.015);
+    pg.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+    ping.connect(pg);
+    pg.connect(this.sfxGain);
+    ping.start(now);
+    ping.stop(now + 0.2);
   }
 
   playUiClick() {
@@ -1413,90 +1443,109 @@ class SoundEngine {
   playAimStart() {
     if (!this._ready()) return;
     const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(420, now);
-    osc.frequency.exponentialRampToValueAtTime(760, now + 0.14);
-    g.gain.setValueAtTime(0.0001, now);
-    g.gain.linearRampToValueAtTime(0.075, now + 0.04);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
-    osc.connect(g);
-    g.connect(this.sfxGain);
-    if (this.shimmerSend) g.connect(this.shimmerSend);
-    osc.start(now);
-    osc.stop(now + 0.2);
+    // SD-22: Glassy bullet-time focus lock (fundamental + shimmering octave + soft breath)
+    [420, 840].forEach((f, idx) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = idx === 0 ? "sine" : "triangle";
+      osc.frequency.setValueAtTime(f, now);
+      osc.frequency.exponentialRampToValueAtTime(f * 1.8, now + 0.14);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(idx === 0 ? 0.075 : 0.032, now + 0.035);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
+      osc.connect(g);
+      g.connect(this._panNode(idx === 0 ? -0.18 : 0.18));
+      if (this.shimmerSend) g.connect(this.shimmerSend);
+      osc.start(now);
+      osc.stop(now + 0.21);
+    });
   }
 
   playReverseFlip() {
     this.vibrate(12);
     if (!this._ready()) return;
     const now = this.ctx.currentTime;
+    // SD-23a: Directional L->R stereo whoosh + tape-rewind pitch chirp
+    const out = this._panNode(-0.55);
+    if (out.pan) {
+      out.pan.setValueAtTime(-0.55, now);
+      out.pan.linearRampToValueAtTime(0.55, now + 0.18);
+    }
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     osc.type = "triangle";
-    osc.frequency.setValueAtTime(680, now);
-    osc.frequency.exponentialRampToValueAtTime(340, now + 0.09);
-    osc.frequency.exponentialRampToValueAtTime(780, now + 0.18);
-    g.gain.setValueAtTime(0.11, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    osc.frequency.setValueAtTime(720, now);
+    osc.frequency.exponentialRampToValueAtTime(320, now + 0.09);
+    osc.frequency.exponentialRampToValueAtTime(840, now + 0.18);
+    g.gain.setValueAtTime(0.12, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
     osc.connect(g);
-    g.connect(this.sfxGain);
+    g.connect(out);
+    if (this.shimmerSend) g.connect(this.shimmerSend);
     osc.start(now);
-    osc.stop(now + 0.22);
+    osc.stop(now + 0.23);
   }
 
   playGhostPhase() {
     if (!this._ready()) return;
     const now = this.ctx.currentTime;
+    // SD-23b: Ethereal detuned stereo sine shimmer (±7 cents, wide pan)
     [880, 1174.66].forEach((f, idx) => {
-      const t = now + idx * 0.06;
-      const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(f, t);
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(0.08, t + 0.03);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
-      osc.connect(g);
-      g.connect(this.sfxGain);
-      if (this.shimmerSend) g.connect(this.shimmerSend);
-      osc.start(t);
-      osc.stop(t + 0.36);
+      const t = now + idx * 0.055;
+      [-7, 7].forEach((cents, vIdx) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(f, t);
+        osc.detune.setValueAtTime(cents, t);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.048, t + 0.035);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.38);
+        osc.connect(g);
+        g.connect(this._panNode(vIdx === 0 ? -0.42 : 0.42));
+        if (this.shimmerSend) g.connect(this.shimmerSend);
+        osc.start(t);
+        osc.stop(t + 0.4);
+      });
     });
   }
 
   playGameOver() {
     this.vibrate([60, 40, 90]);
     if (!this._ready()) return;
-    this._duckMusic(0.25, 0.7);
+    this._duckMusic(0.25, 0.78);
 
     const now = this.ctx.currentTime;
+    // SD-24b: Lush 3-voice descending minor-9th synth pad through sweeping lowpass
     const filter = this.ctx.createBiquadFilter();
     filter.type = "lowpass";
-    filter.frequency.setValueAtTime(980, now);
-    filter.frequency.exponentialRampToValueAtTime(160, now + 0.56);
+    filter.frequency.setValueAtTime(1280, now);
+    filter.frequency.exponentialRampToValueAtTime(150, now + 0.68);
     filter.connect(this.sfxGain);
-
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = "triangle";
-    osc.frequency.setValueAtTime(246.94, now);
-    osc.frequency.exponentialRampToValueAtTime(73.42, now + 0.56);
-
-    gain.gain.setValueAtTime(0.22, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
-
-    osc.connect(gain);
-    gain.connect(filter);
     if (this.shimmerSend) {
       const send = this.ctx.createGain();
-      send.gain.value = 0.25;
+      send.gain.value = 0.28;
       filter.connect(send);
       send.connect(this.shimmerSend);
     }
-    osc.start(now);
-    osc.stop(now + 0.6);
+
+    [
+      [246.94, 73.42, 0.17, "triangle"],
+      [293.66, 110.0, 0.1, "sine"],
+      [369.99, 146.83, 0.08, "sine"]
+    ].forEach(([f0, f1, peak, type], idx) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(f0, now + idx * 0.025);
+      osc.frequency.exponentialRampToValueAtTime(f1, now + 0.66);
+      gain.gain.setValueAtTime(peak, now + idx * 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
+      osc.connect(gain);
+      gain.connect(filter);
+      osc.start(now + idx * 0.025);
+      osc.stop(now + 0.72);
+    });
   }
 
   playLevelUp() {
@@ -1579,20 +1628,38 @@ class SoundEngine {
     this.vibrate(8);
     if (!this._ready()) return;
     const now = this.ctx.currentTime;
-    [880.0, 1318.51].forEach((f, idx) => {
-      const t = now + idx * 0.04;
+    // SD-24a: Theme-scale quantized Perfect Snap chime + 14ms glass sparkle transient
+    if (this.noiseBuffer) {
+      const n = this.ctx.createBufferSource();
+      n.buffer = this.noiseBuffer;
+      const hp = this.ctx.createBiquadFilter();
+      hp.type = "highpass";
+      hp.frequency.value = 5400;
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.055, now);
+      ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.016);
+      n.connect(hp);
+      hp.connect(ng);
+      ng.connect(this.sfxGain);
+      n.start(now);
+      n.stop(now + 0.02);
+    }
+    const scale = this.kit.notes || PENTATONIC;
+    const pair = [scale[5] * 2, (scale[7] || scale[5] * 1.5) * 2];
+    pair.forEach((f, idx) => {
+      const t = now + idx * 0.036;
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
-      osc.type = "triangle";
+      osc.type = idx === 0 ? "triangle" : "sine";
       osc.frequency.setValueAtTime(f, t);
       g.gain.setValueAtTime(0.0001, t);
       g.gain.linearRampToValueAtTime(0.095, t + 0.01);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
       osc.connect(g);
-      g.connect(this.sfxGain);
+      g.connect(this._panNode(idx === 0 ? -0.22 : 0.22));
       if (this.shimmerSend) g.connect(this.shimmerSend);
       osc.start(t);
-      osc.stop(t + 0.24);
+      osc.stop(t + 0.26);
     });
   }
 

@@ -2,6 +2,14 @@
 
 All notable changes to **SNAP RING** are documented here. Every `.1` release ships a concrete feature or platform upgrade.
 
+## [10.5.0] — 2026-12-31
+- **5 Sound Design Iterations (`SD-21`–`SD-25` in `audio.js`):**
+  - **`SD-21` — Theme-Scale Stereo Opening Fanfare (`playStartupChime`):** Quantized startup jingle to the active theme's scale with a warm sub-root anchor and `-0.45 → +0.45` stereo spread.
+  - **`SD-22` — Bullet-Time Focus Lock (`playAimStart`):** Added dual-harmonic glassy octave shimmer when activating Hold-to-Aim.
+  - **`SD-23` — Twist Foley & Danger Sonar (`playReverseFlip`, `playGhostPhase`, `playDangerPulse`):** Added L→R directional stereo sweep on Reverse Spin, detuned `±7 cents` stereo shimmer on Ghost Rings, and a crisp `880 Hz` sonar ping layered on Danger heartbeat thumps for phone-speaker clarity.
+  - **`SD-24` — Scale-Quantized Perfect Snap & 3-Voice Game Over Pad (`playPerfectSnap`, `playGameOver`):** Quantized Perfect Snap chimes to the live theme scale with a `14ms` sparkle transient, and upgraded Game Over to a lush 3-voice descending minor-9th synth pad.
+  - **`SD-25` — Rhythm/Journey Downbeat Filter Breathing (`_playMusicStep`):** Added gentle rhythmic downbeat filter breathing (`3600 → 5200 Hz`) in Rhythm and Journey modes; bumped Android `versionCode 24` (`10.5.0`) and `sw.js` (`snap-ring-v38`).
+
 ## [10.0.1] — 2026-12-31
 - **v10.0 Audit Fixes:**
   - Fixed `worldKind` ambient particle theme matching in `render()` to use `THEME_ORDER[themeIdx]` (`ocean`, `sakura`, `ember`, `cyber`, `aurora`) so all 5 atmospheric themes display their custom bubbles, petals, embers, and starfields outside Journey Mode.
