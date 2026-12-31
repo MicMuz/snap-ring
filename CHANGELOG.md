@@ -2,6 +2,10 @@
 
 All notable changes to **SNAP RING** are documented here. Every `.1` release ships a concrete feature or platform upgrade.
 
+## [10.7.2] — 2026-12-31
+- **Removed Annoying Snap Bounce:** Replaced the heavily underdamped radial spring physics (`curLayerVel`, damping ratio `ζ ≈ 0.087` that caused arcs to overshoot and wobble on every tap) with a crisp, frame-rate-independent exponential ease-out landing (`1 - Math.exp(-22 * dt)`) — **zero overshoot, zero wobble**. Also toned down initial landed arc scale from `1.14` to a subtle `1.03`.
+- Bumped `package.json`, `build.gradle` (`versionCode 30`), `sw.js` (`snap-ring-v44`), and `exportSave()` to **`10.7.2`**.
+
 ## [10.7.1] — 2026-12-31
 - **Fixed Debug Signing Keystore (`android/app/debug.keystore`):** Wired `signingConfigs.debug` to a consistent repository debug keystore so GitHub Actions and local debug APKs always share the same signing certificate. After one clean install, all future debug APK updates install **in-place without uninstalling**. (Release AAB signing remains strictly isolated via `SNAPRING_KEYSTORE_PATH` env secrets.)
 - **Basic Mode Share Card Label:** Updated `shareScoreCardImage()` to label Basic mode PNG cards as `"BASIC CLASSIC"` instead of `"ENDLESS RUN"`.

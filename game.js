@@ -1253,8 +1253,8 @@ function handleSnap() {
       locked: Boolean(incoming.locks && incoming.locks[i]),
       bomb: i === incoming.bombSector,
       curLayer: incoming.radiusLayer,
-      scale: 1.14,
-      flash: 0.48 + (i % 2) * 0.14
+      scale: 1.03,
+      flash: 0.42 + (i % 2) * 0.1
     });
   }
 
@@ -3097,10 +3097,12 @@ function render(now, dt) {
     for (let l = 0; l < col.length; l++) {
       const cell = col[l];
       const disp = l - cell.curLayer;
-      cell.curLayerVel = ((cell.curLayerVel || 0) + disp * 260 * dt) * Math.pow(0.06, dt);
-      cell.curLayer += cell.curLayerVel * dt;
-      if (Math.abs(disp) < 0.002 && Math.abs(cell.curLayerVel) < 0.01) {
+      if (Math.abs(disp) < 0.004) {
         cell.curLayer = l;
+        cell.curLayerVel = 0;
+      } else {
+        // Crisp zero-bounce magnetic ease-out landing (no spring overshoot or wobble)
+        cell.curLayer += disp * (1 - Math.exp(-22 * dt));
         cell.curLayerVel = 0;
       }
       cell.scale += (1 - cell.scale) * Math.min(1, dt * 16);
@@ -4314,7 +4316,7 @@ const importSaveInput = document.getElementById("import-save-input");
 
 if (btnExportSave) {
   btnExportSave.addEventListener("click", () => {
-    const dump = { app: "snap-ring", version: "10.7.1", exportedAt: new Date().toISOString(), data: {} };
+    const dump = { app: "snap-ring", version: "10.7.2", exportedAt: new Date().toISOString(), data: {} };
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (k && k.startsWith("snapring_")) dump.data[k] = localStorage.getItem(k);
