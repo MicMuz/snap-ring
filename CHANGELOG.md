@@ -2,6 +2,14 @@
 
 All notable changes to **SNAP RING** are documented here. Every `.1` release ships a concrete feature or platform upgrade.
 
+## [9.0.0] — 2026-12-31
+- **20-Iteration Studio Sound Design Overhaul (`audio.js`):**
+  - **Master Bus & Spatial FX (SD-1..SD-3, SD-20):** Upgraded mono delay to a **tempo-synced stereo ping-pong shimmer delay**, added a **`+2.5 dB` 5.5 kHz master air high-shelf EQ** before the compressor, and added **Ring Zone `0.86×` WAV ambient pitch-drop** for true slow-motion time-warp audio.
+  - **Adaptive Music Groove (SD-4..SD-7):** Added chorus-detuned stereo chord pads (`±5 cents`), layered transient click + sub-sine kick drum, tone+noise hybrid backbeat snare on beats 2 & 6, and bar-end open hi-hat turnaround accents.
+  - **Core & Cascade SFX Craft (SD-8..SD-14):** Added sub-thump snap harmonics, **theme-scale quantized `playPop()` synaesthesia** (Hirajoshi in Sakura, A-minor in Cyber, B-minor in Ocean), `5+` cluster sub-octave bloom, dual-harmonic crystal lock cracks, `58 Hz → 26 Hz` cinematic bomb sub-drops, stereo Core Clear fanfares, and micro-transient tactile UI clicks.
+  - **Rhythm, Ring Zone & Boss Audio (SD-15..SD-19):** Added descending filter sweep on Zone enter, 90ms riser + stereo-fanned 7-voice Supernova detonation chord, stereo-alternating `playBeatSnap()` chimes, *Lumines*-style scale-quantized `playSweepSlice()` riffs, and metallic shield clang/shatter layers on Connected Boss hits.
+  - Synced `package.json`, `build.gradle` (`versionCode 20`), `sw.js` (`snap-ring-v34`), and `exportSave()` to **`9.0.0`**.
+
 ## [8.0.0] — 2026-12-31
 - **Rhythm & Effects Iteration 10 — Connected Boss Telegraph Halo, Unit Tests & `v8.0.0` Release:**
   - Added a pulsing crimson **Boss Attack Telegraph Ring** around the Danger Line in Connected Boss Rush when `currentBoss.turnsUntilAttack === 1`, giving players a clear visual window to trigger Ring Zone or Hold-to-Aim.
