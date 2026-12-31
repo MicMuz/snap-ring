@@ -29,6 +29,8 @@
       <div class="hud-right">
         <div class="mode-pills" role="group" aria-label="Game mode">
           <button type="button" class="pill active" id="mode-endless" aria-pressed="true">Endless</button>
+          <button type="button" class="pill" id="mode-journey" aria-pressed="false">Journey</button>
+          <button type="button" class="pill" id="mode-rhythm" aria-pressed="false">Rhythm</button>
           <button type="button" class="pill" id="mode-daily" aria-pressed="false">Daily</button>
           <button type="button" class="pill" id="mode-weekly" aria-pressed="false">Weekly</button>
           <button type="button" class="pill" id="mode-blitz" aria-pressed="false">Blitz</button>
@@ -68,6 +70,15 @@
       <span class="pace-label" id="pace-label">PB 0</span>
     </div>
 
+    <!-- Connected Boss Rush HP Bar -->
+    <div class="boss-bar-wrap" id="boss-bar-wrap" hidden>
+      <span class="boss-label" id="boss-bar-label">♈ ARIES CORE</span>
+      <div class="boss-track">
+        <div class="boss-fill" id="boss-bar-fill" style="width: 100%"></div>
+      </div>
+      <span class="boss-hp-text" id="boss-hp-text">600</span>
+    </div>
+
     <!-- Interactive Game Canvas -->
     <section class="canvas-wrap" id="canvas-wrap">
       <canvas id="game-canvas" aria-label="Snap Ring game board"></canvas>
@@ -86,6 +97,7 @@
         <span class="combo-val" id="max-combo-val">1×</span>
       </div>
       <div class="bottom-actions">
+        <button type="button" class="ghost-btn zone-btn" id="btn-zone" title="Activate Ring Zone (X)">⚡ ZONE 0%</button>
         <button type="button" class="ghost-btn" id="btn-hint" hidden title="Show puzzle hint">💡 Hint</button>
         <button type="button" class="ghost-btn" id="btn-undo" hidden title="Undo last puzzle tap">↶ Undo</button>
         <button type="button" class="ghost-btn active" id="btn-music" aria-pressed="true" title="Toggle background music">♪ Music</button>
@@ -223,6 +235,11 @@
         <div class="slider-row" style="margin-top: 4px;">
           <span>Haptics / Vibration</span>
           <button type="button" class="ghost-btn active" id="btn-haptics" aria-pressed="true">ON</button>
+        </div>
+
+        <div class="slider-row">
+          <span>Beat Haptics (Pulse)</span>
+          <button type="button" class="ghost-btn" id="btn-beat-haptics" aria-pressed="false">OFF</button>
         </div>
 
         <div class="slider-row">

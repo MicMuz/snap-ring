@@ -9,7 +9,11 @@ import {
   expandBombBlast,
   collapseBoard,
   getSnapPrecision,
-  previewMatchingSectors
+  previewMatchingSectors,
+  JOURNEY_CHAPTERS,
+  getJourneyChapter,
+  getZodiacBoss,
+  evaluateBeatTiming
 } from "../game-core.js";
 
 const emptyBoard = () => Array.from({ length: SECTORS }, () => []);
@@ -189,4 +193,36 @@ test("previewMatchingSectors highlights existing and landing cells for 3+ cluste
   const miss = previewMatchingSectors(b, [0, 2, 2, 3, 3, 4], 2, SECTORS);
   assert.equal(miss.size, 0);
 });
+
+test("getJourneyChapter advances across 5 evolving chapters every 10 rings", () => {
+  assert.equal(JOURNEY_CHAPTERS.length, 5);
+  assert.equal(getJourneyChapter(0).id, "ocean");
+  assert.equal(getJourneyChapter(10).id, "sakura");
+  assert.equal(getJourneyChapter(20).id, "neon");
+  assert.equal(getJourneyChapter(30).id, "ember");
+  assert.equal(getJourneyChapter(45).id, "supernova");
+  assert.ok(getJourneyChapter(40).bpm > getJourneyChapter(0).bpm);
+});
+
+test("getZodiacBoss scales HP across waves and cycles cleanly", () => {
+  const b1 = getZodiacBoss(1);
+  const b7 = getZodiacBoss(7);
+  assert.equal(b1.name, "Aries Core");
+  assert.equal(b7.name, "Aries Core");
+  assert.ok(b7.maxHp > b1.maxHp);
+});
+
+test("evaluateBeatTiming grades on-beat and off-beat taps accurately", () => {
+  const onBeat = evaluateBeatTiming(0.02, 120, 115);
+  assert.equal(onBeat.isOnBeat, true);
+  assert.equal(onBeat.grade, "PERFECT");
+
+  const wrapBeat = evaluateBeatTiming(0.96, 120, 115);
+  assert.equal(wrapBeat.isOnBeat, true);
+
+  const offBeat = evaluateBeatTiming(0.5, 120, 115);
+  assert.equal(offBeat.isOnBeat, false);
+  assert.equal(offBeat.grade, "MISS");
+});
+
 

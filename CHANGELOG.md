@@ -2,6 +2,15 @@
 
 All notable changes to **SNAP RING** are documented here. Every `.1` release ships a concrete feature or platform upgrade.
 
+## [7.0.0] — 2026-12-31
+- **Rhythm & Effect Update (Inspired by *Tetris Effect: Connected* & *Lumines*):**
+  - **⚡ RING ZONE (Bullet-Time Freeze & Supernova Detonation):** Cascades, Perfect Snaps, and On-Beat Snaps charge a `0–100%` Zone meter (`#btn-zone` / `X`). Activating Ring Zone slows spin to `0.45×`, sweeps music into a cosmic low-pass filter, and freezes matched clusters in gold until detonation (`✨ SUPERNOVA ×N!`).
+  - **♪ On-Beat Snapping & Musical Synaesthesia:** Live BPM beat-pulse ring around the core synced to `audio.js`. Snapping within `±115ms` of the quarter-note triggers `♪ ON BEAT!`, builds a Groove streak, plays scale-quantized harmonic chimes (`playBeatSnap()`), and charges extra Zone meter.
+  - **🌌 Journey Mode (`#mode-journey`):** 5 seamless audio-visual chapters in one 50-ring run (*Deep Ocean 82 BPM → Sakura Drift 94 BPM → Neon City 108 BPM → Solar Ember 118 BPM → Supernova 128 BPM*) that live-morph themes, BPM, ambient stems, and chapter particles mid-run.
+  - **🎵 Rhythm Sweeper Mode (`#mode-rhythm`):** Matched clusters lock and pulse instead of popping instantly; a glowing radial beat-sweeper arm rotates `1 bar = 360°`, slicing marked clusters on the beat with percussive synth stabs (`playSweepSlice()`).
+  - **👑 Connected Boss Battles + 💓 Beat Haptics:** Upgraded Boss Rush with 6 Zodiac Bosses (*Aries Core* → *Cosmic Orion*), live Boss HP bar, telegraphed rhythmic attacks every 4 rings, `2.5×` Zone Barrage damage, and a PS5 DualSense-inspired **Beat Haptics** toggle in Settings.
+  - Added unit tests for `getJourneyChapter()`, `getZodiacBoss()`, and `evaluateBeatTiming()` (`16/16` passing); bumped Android `versionCode 17` (`7.0.0`) and `sw.js` (`snap-ring-v31`).
+
 ## [6.0.0] — 2026-12-31
 - **Game Design Iteration 5 — Audio Polish, Unit Tests & v6.0.0 Release:**
   - Fixed Web Audio startup chime resume race in `audio.js`: `_introPlayed` now triggers only once `ctx.state === "running"` or after `ctx.resume()` resolves.

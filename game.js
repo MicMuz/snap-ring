@@ -10,7 +10,11 @@ import {
   expandBombBlast,
   collapseBoard,
   getSnapPrecision,
-  previewMatchingSectors
+  previewMatchingSectors,
+  JOURNEY_CHAPTERS,
+  getJourneyChapter,
+  getZodiacBoss,
+  evaluateBeatTiming
 } from "./game-core.js";
 import { PUZZLE_STAGES, clonePuzzleBoard, getDailyPuzzleIndex } from "./puzzles.js";
 import { ReplayRecorder } from "./replay-recorder.js";
@@ -195,12 +199,19 @@ function getWeekKey() {
 }
 
 const modeEndlessBtn = document.getElementById("mode-endless");
+const modeJourneyBtn = document.getElementById("mode-journey");
+const modeRhythmBtn = document.getElementById("mode-rhythm");
 const modeDailyBtn = document.getElementById("mode-daily");
 const modeWeeklyBtn = document.getElementById("mode-weekly");
 const modeBlitzBtn = document.getElementById("mode-blitz");
 const modeRushBtn = document.getElementById("mode-rush");
 const modePuzzleBtn = document.getElementById("mode-puzzle");
 const modeZenBtn = document.getElementById("mode-zen");
+const btnZone = document.getElementById("btn-zone");
+const bossBarWrap = document.getElementById("boss-bar-wrap");
+const bossBarLabel = document.getElementById("boss-bar-label");
+const bossBarFill = document.getElementById("boss-bar-fill");
+const bossHpText = document.getElementById("boss-hp-text");
 const btnHelp = document.getElementById("btn-help");
 const btnTheme = document.getElementById("btn-theme");
 const btnSound = document.getElementById("btn-sound");
@@ -346,6 +357,14 @@ let clutchArmed = false; // True if player snapped while 1 ring from Danger Line
 let clutchAwardedThisTurn = false;
 let adrenalineArmed = false; // True if player snapped while stacked high (layers 7-8)
 let adrenalineAwardedThisTurn = false;
+const ZONE_DURATION = 7;
+let zoneMeter = 0; // 0..100 Ring Zone charge
+let zoneTimer = 0; // > 0 while Ring Zone bullet-time is active
+let zoneFrozenCount = 0; // Count of cells frozen during current Ring Zone
+let grooveStreak = 0; // Consecutive On-Beat snaps
+let journeyChapterIdx = 0; // Active Journey Mode chapter (0..4)
+let sweepPrevSector = -1; // Previous sector crossed by Rhythm Sweeper arm
+let currentBoss = null; // Active Zodiac Boss in Connected Boss Rush
 let selectedCoreSkin = localStorage.getItem("snapring_core_skin") || "classic";
 let lbViewMode = "endless";
 let playerName = (localStorage.getItem("snapring_player_name") || "YOU").slice(0, 12);
@@ -742,6 +761,26 @@ function spawnIncoming(isFirst = false) {
     bombSector = Math.floor(rng() * SECTORS);
     locks[bombSector] = false;
     twist = "bomb";
+    if (currentBoss && !isFirst) {
+      currentBoss.turnsUntilAttack -= 1;
+      if (currentBoss.turnsUntilAttack <= 0) {
+        currentBoss.turnsUntilAttack = 4;
+        if (currentBoss.attack === "reverse") {
+          dir = -dir;
+          twist = "reverse";
+          sound.playReverseFlip?.();
+        } else if (currentBoss.attack === "ghost") {
+          twist = "ghost";
+          sound.playGhostPhase?.();
+        } else if (currentBoss.attack === "lock") {
+          for (let k = 0; k < 2; k++) {
+            const slot = (bombSector + 1 + k * 2) % SECTORS;
+            if (colors[slot] !== WILD) locks[slot] = true;
+          }
+        }
+        spawnFloater(cx, cy - coreRadius - 56, currentBoss.attackLabel, "#FF5E6C", 19);
+      }
+    }
     if ((ringsSnapped + 1) % 3 === 0 || isFirst) {
       isBoss = true;
       for (let k = 0; k < 2; k++) {
@@ -749,7 +788,8 @@ function spawnIncoming(isFirst = false) {
         if (colors[slot] !== WILD) locks[slot] = true;
       }
       if (!isFirst) {
-        showMilestoneBanner("👑", `BOSS WAVE ${Math.floor((ringsSnapped + 1) / 3) + 1}`, "Bomb + Double Locks • Stay Sharp!");
+        const bName = currentBoss ? `${currentBoss.icon} ${currentBoss.name.toUpperCase()}` : `BOSS WAVE ${Math.floor((ringsSnapped + 1) / 3) + 1}`;
+        showMilestoneBanner("👑", bName, "Bomb + Double Locks • Charge Zone!");
         if (sound.playBossAppear) sound.playBossAppear();
         flashColor = "#FFD166";
         flashAlpha = 0.24;
@@ -857,9 +897,18 @@ function updateHUD() {
   } else if (mode === "blitz") {
     ringStatusEl.textContent = `⏱ ${Math.ceil(blitzTimer)}s`;
     nextPerkEl.textContent = `RING ${ringsSnapped + 1}`;
+  } else if (mode === "journey") {
+    const ch = getJourneyChapter(ringsSnapped);
+    ringStatusEl.textContent = `${ch.icon} ${ch.name.toUpperCase()}`;
+    nextPerkEl.textContent = `RING ${Math.min(ringsSnapped + 1, 50)}/50 • ${ch.bpm} BPM`;
+  } else if (mode === "rhythm") {
+    ringStatusEl.textContent = `🎵 RHYTHM ${ringsSnapped + 1}`;
+    nextPerkEl.textContent = grooveStreak >= 2 ? `♪ GROOVE ×${grooveStreak}` : "SWEEP ON BEAT";
   } else if (mode === "rush") {
-    ringStatusEl.textContent = `👑 RUSH ${ringsSnapped + 1}`;
-    nextPerkEl.textContent = `WAVE ${Math.floor(ringsSnapped / 3) + 1}`;
+    ringStatusEl.textContent = currentBoss
+      ? `${currentBoss.icon} WAVE ${currentBoss.wave}`
+      : `👑 RUSH ${ringsSnapped + 1}`;
+    nextPerkEl.textContent = currentBoss ? `ATK IN ${currentBoss.turnsUntilAttack}` : `WAVE ${Math.floor(ringsSnapped / 3) + 1}`;
   } else if (mode === "puzzle") {
     const stage = PUZZLE_STAGES[puzzleStageIdx] || PUZZLE_STAGES[0];
     const left = Math.max(0, stage.maxMoves - ringsSnapped);
@@ -879,10 +928,36 @@ function updateHUD() {
   }
   modeDailyBtn.textContent = dailyStreak.count > 0 ? `Daily 🔥${dailyStreak.count}` : "Daily";
 
+  // v7.0 Connected Boss HP Bar
+  if (bossBarWrap && bossBarLabel && bossBarFill && bossHpText) {
+    const showBoss = mode === "rush" && Boolean(currentBoss);
+    bossBarWrap.hidden = !showBoss;
+    if (showBoss) {
+      const pct = Math.max(0, Math.min(100, Math.round((currentBoss.hp / currentBoss.maxHp) * 100)));
+      bossBarLabel.textContent = `${currentBoss.icon} ${currentBoss.name.toUpperCase()}`;
+      bossBarFill.style.width = `${pct}%`;
+      bossHpText.textContent = String(currentBoss.hp);
+    }
+  }
+
+  // v7.0 Ring Zone Button
+  if (btnZone) {
+    btnZone.hidden = mode === "puzzle";
+    const isZoneOn = zoneTimer > 0;
+    const isZoneReady = !isZoneOn && zoneMeter >= 100;
+    btnZone.classList.toggle("active", isZoneOn);
+    btnZone.classList.toggle("ready", isZoneReady);
+    btnZone.textContent = isZoneOn
+      ? `⚡ ZONE ${Math.ceil(zoneTimer)}s`
+      : isZoneReady
+        ? "⚡ ZONE READY!"
+        : `⚡ ZONE ${Math.floor(zoneMeter)}%`;
+  }
+
   // Live Ghost Rival / Personal Best Pace Bar
   if (paceBarWrap && paceFill && paceLabel) {
     const target = challengeTarget > 0 && mode === "endless" ? challengeTarget : best;
-    const showPace = (mode === "endless" || mode === "blitz" || mode === "rush") && target > 0;
+    const showPace = (mode === "endless" || mode === "blitz" || mode === "rush" || mode === "journey" || mode === "rhythm") && target > 0;
     paceBarWrap.hidden = !showPace;
     if (showPace) {
       const pct = Math.min(100, Math.round((score / target) * 100));
@@ -921,14 +996,16 @@ function updateHUD() {
   });
   feverLabelEl.textContent = isFever ? `🔥 2× ${Math.ceil(feverTimer)}s` : "FEVER";
 
-  // Keep adaptive music locked to game mode, fever, danger, and dialogs
+  // Keep adaptive music locked to game mode, fever, danger, zone, Journey BPM, and dialogs
   const highest = maxOccupiedLayer();
   const inDanger = mode !== "zen" && mode !== "blitz" && highest >= MAX_LAYERS - 1;
   sound.setMusicState({
     mode: mode === "blitz" ? "weekly" : mode,
     fever: isFever,
     danger: inDanger,
-    paused: state === "perk" || state === "gameover"
+    paused: state === "perk" || state === "gameover",
+    zone: zoneTimer > 0,
+    bpm: mode === "journey" ? getJourneyChapter(ringsSnapped).bpm : 0
   });
 }
 
@@ -961,6 +1038,17 @@ function resetGame(newMode = mode) {
   zoneBoostActive = false;
   zoneStreak = 0;
   wasBossTurn = false;
+  zoneMeter = 0;
+  zoneTimer = 0;
+  zoneFrozenCount = 0;
+  grooveStreak = 0;
+  journeyChapterIdx = 0;
+  sweepPrevSector = -1;
+  document.body.classList.remove("zone-active");
+  currentBoss = mode === "rush" ? { ...getZodiacBoss(1), hp: getZodiacBoss(1).maxHp, turnsUntilAttack: 4 } : null;
+  if (mode === "journey") {
+    applyThemeByKey(JOURNEY_CHAPTERS[0].theme);
+  }
   popStreak = 0;
   currentRunStreak = 0;
   feverTimer = 0;
@@ -1056,6 +1144,7 @@ function handleSnap() {
     const perfectPts = Math.round(75 * (feverTimer > 0 ? 2 : 1));
     score += perfectPts;
     aimCharge = Math.min(1, aimCharge + 0.2);
+    zoneMeter = Math.min(100, zoneMeter + 10);
     sound.playPerfectSnap?.();
     spawnFloater(cx, cy - coreRadius - 30, `✨ PERFECT! +${perfectPts}`, "#FFD166", 16);
     beatPulses.push({
@@ -1065,6 +1154,28 @@ function handleSnap() {
       alpha: 0.72,
       width: 2.2
     });
+  }
+
+  // v7.0 On-Beat Snapping & Musical Synaesthesia (Groove Multiplier + Zone Charge)
+  if (mode !== "puzzle") {
+    const beat = sound.getBeatPhase();
+    const timing = evaluateBeatTiming(beat.phase, beat.bpm, 115);
+    if (timing.isOnBeat) {
+      grooveStreak += 1;
+      const groovePts = Math.round(40 * (1 + Math.min(grooveStreak, 6) * 0.25));
+      score += groovePts;
+      zoneMeter = Math.min(100, zoneMeter + (mode === "rhythm" ? 12 : 8));
+      sound.playBeatSnap?.(grooveStreak);
+      spawnFloater(
+        cx,
+        cy + coreRadius + 24,
+        grooveStreak >= 2 ? `♪ ON BEAT ×${grooveStreak}! +${groovePts}` : `♪ ON BEAT! +${groovePts}`,
+        "#38BDF8",
+        15
+      );
+    } else {
+      grooveStreak = 0;
+    }
   }
 
   // Drop each incoming arc radially inward into its aligned sector column
@@ -1148,10 +1259,188 @@ function spawnFloater(x, y, text, color = "#FFFFFF", size = 18) {
   floaters.push({ x, y, text, color, size, life: 0.95, maxLife: 0.95 });
 }
 
+function applyThemeByKey(key) {
+  const idx = THEME_KEYS.indexOf(key);
+  if (idx === -1) return;
+  themeIdx = idx;
+  document.body.dataset.theme = key;
+  refreshThemeColors();
+  sound.setTheme(key);
+}
+
+function damageCurrentBoss(dmg, isBarrage = false) {
+  if (mode !== "rush" || !currentBoss || dmg <= 0) return;
+  currentBoss.hp = Math.max(0, currentBoss.hp - dmg);
+  sound.playBossHit?.(isBarrage);
+  if (isBarrage) {
+    spawnFloater(cx, cy - coreRadius - 72, `💥 CONNECTED BARRAGE -${dmg}!`, "#FFD166", 21);
+  }
+  if (currentBoss.hp <= 0) {
+    const nextWave = currentBoss.wave + 1;
+    score += 500;
+    clearOuterLayers(1);
+    sound.playCoreClear();
+    flashColor = "#FFD166";
+    flashAlpha = 0.36;
+    showMilestoneBanner("👑", `${currentBoss.name.toUpperCase()} DEFEATED!`, "+500 Bonus • Next Zodiac Boss Incoming");
+    const nextBoss = getZodiacBoss(nextWave);
+    currentBoss = { ...nextBoss, hp: nextBoss.maxHp, turnsUntilAttack: 4 };
+  }
+  updateHUD();
+}
+
+function activateRingZone() {
+  if (state !== "playing") return;
+  if (zoneTimer > 0) {
+    detonateRingZone();
+    return;
+  }
+  if (zoneMeter < 100) {
+    showToast(`⚡ Zone at ${Math.floor(zoneMeter)}% — Chain cascades or hit On-Beat!`);
+    return;
+  }
+  zoneMeter = 0;
+  zoneTimer = ZONE_DURATION;
+  zoneFrozenCount = 0;
+  document.body.classList.add("zone-active");
+  sound.playZoneEnter?.();
+  flashColor = "#C77DFF";
+  flashAlpha = 0.3;
+  spawnFloater(cx, cy - coreRadius - 44, "⚡ RING ZONE!", "#C77DFF", 24);
+  updateHUD();
+}
+
+function detonateRingZone() {
+  zoneTimer = 0;
+  document.body.classList.remove("zone-active");
+  const toRemove = new Set();
+  const theme = currentTheme();
+  let frozenPopped = 0;
+  for (let s = 0; s < SECTORS; s++) {
+    for (let l = 0; l < board[s].length; l++) {
+      const cell = board[s][l];
+      if (cell.zoneFrozen) {
+        toRemove.add(`${s},${l}`);
+        frozenPopped += 1;
+        sectorFlash[s] = 1;
+        const pos = cellCenter(s, l);
+        spawnParticles(pos.x, pos.y, "#FFD166", 12);
+        spawnParticles(pos.x, pos.y, "#C77DFF", 6);
+      }
+    }
+  }
+  zoneFrozenCount = 0;
+  if (frozenPopped > 0) {
+    board = collapseBoard(board, toRemove);
+    const feverMult = feverTimer > 0 ? 2 : 1;
+    const bonus = Math.round(frozenPopped * 95 * (1 + frozenPopped * 0.08) * feverMult);
+    score += bonus;
+    scoredThisTurn = true;
+    saveBest();
+    sound.playZoneDetonate?.(frozenPopped);
+    flashColor = "#FFD166";
+    flashAlpha = 0.42;
+    shakeTime = 0.32;
+    shakeMag = 10;
+    beatPulses.push({
+      radius: coreRadius,
+      maxRadius: coreRadius + (MAX_LAYERS + 1.6) * ringWidth,
+      color: "#FFD166",
+      alpha: 0.95,
+      width: 6
+    });
+    spawnFloater(cx, cy - 16, `✨ SUPERNOVA ×${frozenPopped}! +${bonus}`, "#FFD166", 24);
+    if (mode === "rush") {
+      damageCurrentBoss(Math.round(bonus * 0.65), true);
+    }
+  } else {
+    showToast("⚡ Ring Zone Ended");
+  }
+  updateHUD();
+}
+
+function sweepRhythmSector(sector) {
+  if (mode !== "rhythm" || !board[sector] || board[sector].length === 0) return;
+  const toRemove = new Set();
+  let sliced = 0;
+  const theme = currentTheme();
+  for (let l = 0; l < board[sector].length; l++) {
+    const cell = board[sector][l];
+    if (cell.sweepMarked) {
+      toRemove.add(`${sector},${l}`);
+      sliced += 1;
+      const pos = cellCenter(sector, l);
+      spawnParticles(pos.x, pos.y, theme.colors[cell.color] || "#38BDF8", 10);
+    }
+  }
+  if (sliced === 0) return;
+  board = collapseBoard(board, toRemove);
+  sectorFlash[sector] = 1;
+  const grooveMult = 1 + Math.min(grooveStreak, 6) * 0.25;
+  const feverMult = feverTimer > 0 ? 2 : 1;
+  const pts = Math.round(sliced * 45 * grooveMult * feverMult);
+  score += pts;
+  zoneMeter = Math.min(100, zoneMeter + sliced * 5);
+  saveBest();
+  sound.playSweepSlice?.(Math.min(8, sliced + grooveStreak));
+  const p = cellCenter(sector, Math.max(0, board[sector].length));
+  spawnFloater(p.x, p.y - 10, `🎵 SLICE +${pts}`, "#38BDF8", 17);
+  updateHUD();
+}
+
 function checkMatchesAndCascade() {
   const clusters = findMatchingClusters();
 
   if (clusters.length > 0) {
+    // v7.0 Ring Zone: freeze matched clusters in gold until Supernova detonation!
+    if (zoneTimer > 0) {
+      let newlyFrozen = 0;
+      for (const cluster of clusters) {
+        for (const [s, l] of cluster.cells) {
+          const cell = board[s][l];
+          if (cell && !cell.zoneFrozen) {
+            cell.zoneFrozen = true;
+            cell.locked = false;
+            cell.flash = 0.95;
+            newlyFrozen += 1;
+            const pos = cellCenter(s, l);
+            spawnParticles(pos.x, pos.y, "#FFD166", 6);
+          }
+        }
+      }
+      if (newlyFrozen > 0) {
+        zoneFrozenCount += newlyFrozen;
+        scoredThisTurn = true;
+        sound.playBeatSnap?.(zoneFrozenCount);
+        spawnFloater(cx, cy - coreRadius - 24, `⚡ ZONE LOCKED ×${zoneFrozenCount}`, "#FFD166", 19);
+      }
+      finishTurn();
+      return;
+    }
+
+    // v7.0 Rhythm Sweeper Mode: mark clusters for the rotating beat-sweeper arm!
+    if (mode === "rhythm") {
+      let newlyMarked = 0;
+      for (const cluster of clusters) {
+        for (const [s, l] of cluster.cells) {
+          const cell = board[s][l];
+          if (cell && !cell.sweepMarked) {
+            cell.sweepMarked = true;
+            cell.locked = false;
+            cell.flash = 0.85;
+            newlyMarked += 1;
+          }
+        }
+      }
+      if (newlyMarked > 0) {
+        scoredThisTurn = true;
+        sound.playBeatSnap?.(grooveStreak + 2);
+        spawnFloater(cx, cy - coreRadius - 22, `🎵 SWEEP LOCKED (${newlyMarked})`, "#38BDF8", 17);
+      }
+      finishTurn();
+      return;
+    }
+
     currentCascade += 1;
     if (currentCascade > maxCascade) maxCascade = currentCascade;
     if (currentCascade > stats.biggestCascade) {
@@ -1258,6 +1547,12 @@ function checkMatchesAndCascade() {
       (totalPopped * 25 + totalUnlocked * 40) * currentCascade * perkMult * zoneMult * feverMult * adrenalineMult
     );
     score += gained;
+    if (mode !== "puzzle") {
+      zoneMeter = Math.min(100, zoneMeter + totalPopped * 3.5 + currentCascade * 8);
+    }
+    if (mode === "rush" && totalPopped > 0) {
+      damageCurrentBoss(Math.round(gained * 0.35), false);
+    }
 
     if (adrenalineArmed && !adrenalineAwardedThisTurn && totalPopped > 0) {
       adrenalineAwardedThisTurn = true;
@@ -1512,6 +1807,25 @@ function finishTurn() {
     sound.playCoreClear();
     triggerGameOver(true);
     return;
+  }
+
+  // v7.0 Journey Mode: 5 seamless evolving chapters (50 rings total)
+  if (mode === "journey") {
+    if (ringsSnapped >= 50) {
+      sound.playCoreClear();
+      showMilestoneBanner("🌌", "JOURNEY COMPLETE!", "All 5 Worlds Harmonized!");
+      triggerGameOver(true);
+      return;
+    }
+    const ch = getJourneyChapter(ringsSnapped);
+    if (ch.index !== journeyChapterIdx) {
+      journeyChapterIdx = ch.index;
+      applyThemeByKey(ch.theme);
+      flashColor = "#C77DFF";
+      flashAlpha = 0.28;
+      sound.playLevelUp?.();
+      showMilestoneBanner(ch.icon, `CHAPTER ${ch.index + 1}: ${ch.name.toUpperCase()}`, `${ch.bpm} BPM • World Evolved`);
+    }
   }
 
   // Puzzle Stage victory / out-of-moves check
@@ -2548,7 +2862,65 @@ function render(now, dt) {
         ctx.stroke();
         ctx.restore();
       }
+
+      // v7.0 Ring Zone frozen cells (gold/violet crystalline lock) & Rhythm Sweeper marked cells
+      if (cell.zoneFrozen || cell.sweepMarked) {
+        const gapAngle = 0.055;
+        const startA = s * SECTOR_ANGLE - Math.PI / 2 + gapAngle / 2;
+        const endA = (s + 1) * SECTOR_ANGLE - Math.PI / 2 - gapAngle / 2;
+        const innerR = Math.max(4, coreRadius + cell.curLayer * ringWidth + 2);
+        const outerR = innerR + ringWidth - 4;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, outerR, startA, endA);
+        ctx.arc(cx, cy, innerR, endA, startA, true);
+        ctx.closePath();
+        ctx.fillStyle = cell.zoneFrozen ? "rgba(255, 209, 102, 0.38)" : "rgba(56, 189, 248, 0.32)";
+        ctx.fill();
+        ctx.strokeStyle = cell.zoneFrozen ? "#FFD166" : "#38BDF8";
+        ctx.globalAlpha = 0.72 + 0.25 * Math.sin(now * 0.018);
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.restore();
+      }
     }
+  }
+
+  // v7.0 Live BPM Beat-Pulse Ring around the core (musical synaesthesia)
+  const beatInfo = sound.getBeatPhase();
+  {
+    const beatPulseAlpha = Math.max(0, 1 - beatInfo.phase * 1.45);
+    if (beatPulseAlpha > 0.02) {
+      const pulseR = coreRadius + beatInfo.phase * ringWidth * 1.5;
+      ctx.save();
+      ctx.strokeStyle = zoneTimer > 0 ? "#C77DFF" : mode === "rhythm" ? "#38BDF8" : theme.coreStroke;
+      ctx.globalAlpha = beatPulseAlpha * (mode === "rhythm" ? 0.55 : 0.34);
+      ctx.lineWidth = mode === "rhythm" ? 2.8 : 1.8;
+      ctx.beginPath();
+      ctx.arc(cx, cy, pulseR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // v7.0 Rhythm Sweeper Mode: glowing radial beat-sweeper arm (1 bar = 360°)
+  if (mode === "rhythm") {
+    const sweepAngle = beatInfo.barPhase * Math.PI * 2 - Math.PI / 2;
+    const sweepSector = Math.floor(beatInfo.barPhase * SECTORS) % SECTORS;
+    if (state === "playing" && sweepSector !== sweepPrevSector) {
+      sweepPrevSector = sweepSector;
+      sweepRhythmSector(sweepSector);
+    }
+    ctx.save();
+    ctx.strokeStyle = "#38BDF8";
+    ctx.shadowColor = "#38BDF8";
+    ctx.shadowBlur = 14;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(sweepAngle) * coreRadius, cy + Math.sin(sweepAngle) * coreRadius);
+    ctx.lineTo(cx + Math.cos(sweepAngle) * (dangerR + ringWidth * 0.65), cy + Math.sin(sweepAngle) * (dangerR + ringWidth * 0.65));
+    ctx.stroke();
+    ctx.restore();
   }
 
   // Iter 7 & v5.7: Ghost Drop Preview (true 3+ cluster pulse + caution tint when near Danger Line)
@@ -2602,14 +2974,24 @@ function render(now, dt) {
     }
   }
 
-  // Draw spinning incoming outer ring (accelerates 1.45x in Speed Zone, slows 0.38x in Hold-to-Aim)
+  // v7.0 Ring Zone countdown timer
+  if (zoneTimer > 0 && state === "playing") {
+    zoneTimer = Math.max(0, zoneTimer - dt);
+    if (btnZone) btnZone.textContent = `⚡ ZONE ${Math.ceil(zoneTimer)}s`;
+    if (zoneTimer <= 0) {
+      detonateRingZone();
+    }
+  }
+
+  // Draw spinning incoming outer ring (accelerates 1.45x in Speed Zone, slows 0.38x in Hold-to-Aim, 0.45x in Ring Zone)
   if (incoming) {
     if (state === "playing") {
       const targetR = incoming.targetRadiusLayer ?? MAX_LAYERS + 1.15;
       incoming.radiusLayer += (targetR - incoming.radiusLayer) * Math.min(1, dt * 12);
       const zoneAccel = pointerInZone ? 1.45 : 1;
       const aimMult = aimSlowActive ? 0.38 : 1;
-      incoming.angle += incoming.omega * zoneAccel * aimMult * dt;
+      const zoneSlow = zoneTimer > 0 ? 0.45 : 1;
+      incoming.angle += incoming.omega * zoneAccel * aimMult * zoneSlow * dt;
     }
 
     // Iter 1: Golden Boss Ring pulsing outer halo
@@ -3098,6 +3480,8 @@ window.addEventListener("keydown", (e) => {
     else pauseGame();
   } else if ((e.key === "i" || e.key === "I") && mode === "puzzle" && btnHint && !btnHint.hidden) {
     btnHint.click();
+  } else if (e.key === "x" || e.key === "X") {
+    activateRingZone();
   }
 });
 
@@ -3108,6 +3492,8 @@ function setActiveMode(nextMode, force = false) {
   challengeTarget = 0;
   const buttons = [
     [modeEndlessBtn, "endless"],
+    [modeJourneyBtn, "journey"],
+    [modeRhythmBtn, "rhythm"],
     [modeDailyBtn, "daily"],
     [modeWeeklyBtn, "weekly"],
     [modeBlitzBtn, "blitz"],
@@ -3123,10 +3509,12 @@ function setActiveMode(nextMode, force = false) {
   }
   resetGame(nextMode);
   sound.playUiClick();
+  if (nextMode === "journey") showToast("🌌 Journey Mode — 5 Evolving Worlds (50 Rings)");
+  if (nextMode === "rhythm") showToast("🎵 Rhythm Sweeper — Beat Arm Slices Matches!");
   if (nextMode === "daily") showToast(`📅 Daily Ring #${getTodayKey()}`);
   if (nextMode === "weekly") showToast(`🏆 Weekly Challenge ${getWeekKey()} — 50 Rings!`);
   if (nextMode === "blitz") showToast("⏱ Blitz 60s — Cascades add +2s!");
-  if (nextMode === "rush") showToast("👑 Boss Rush — Back-to-back Bomb & Boss Rings!");
+  if (nextMode === "rush") showToast("👑 Connected Boss Rush — Break Zodiac Bosses with Zone!");
   if (nextMode === "puzzle") {
     const stage = PUZZLE_STAGES[puzzleStageIdx] || PUZZLE_STAGES[0];
     showToast(`🧩 Stage ${stage.id}: ${stage.title} — ${stage.hint}`);
@@ -3135,12 +3523,15 @@ function setActiveMode(nextMode, force = false) {
 }
 
 modeEndlessBtn.addEventListener("click", () => setActiveMode("endless"));
+if (modeJourneyBtn) modeJourneyBtn.addEventListener("click", () => setActiveMode("journey"));
+if (modeRhythmBtn) modeRhythmBtn.addEventListener("click", () => setActiveMode("rhythm"));
 modeDailyBtn.addEventListener("click", () => setActiveMode("daily"));
 modeWeeklyBtn.addEventListener("click", () => setActiveMode("weekly"));
 modeBlitzBtn.addEventListener("click", () => setActiveMode("blitz"));
 if (modeRushBtn) modeRushBtn.addEventListener("click", () => setActiveMode("rush"));
 if (modePuzzleBtn) modePuzzleBtn.addEventListener("click", () => setActiveMode("puzzle"));
 modeZenBtn.addEventListener("click", () => setActiveMode("zen"));
+if (btnZone) btnZone.addEventListener("click", () => activateRingZone());
 
 if (btnHint) {
   btnHint.addEventListener("click", () => {
@@ -3450,7 +3841,7 @@ const importSaveInput = document.getElementById("import-save-input");
 
 if (btnExportSave) {
   btnExportSave.addEventListener("click", () => {
-    const dump = { app: "snap-ring", version: "6.0.0", exportedAt: new Date().toISOString(), data: {} };
+    const dump = { app: "snap-ring", version: "7.0.0", exportedAt: new Date().toISOString(), data: {} };
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (k && k.startsWith("snapring_")) dump.data[k] = localStorage.getItem(k);
@@ -3585,6 +3976,24 @@ if (btnHaptics) {
     syncHapticsBtn();
     sound.playUiClick();
     showToast(sound.hapticsEnabled ? "📳 Haptics ON" : "📳 Haptics OFF");
+  });
+}
+
+// v7.0 DualSense-style Beat Haptics toggle inside Settings dialog
+const btnBeatHaptics = document.getElementById("btn-beat-haptics");
+function syncBeatHapticsBtn() {
+  if (!btnBeatHaptics) return;
+  btnBeatHaptics.classList.toggle("active", sound.beatHapticsEnabled);
+  btnBeatHaptics.setAttribute("aria-pressed", String(sound.beatHapticsEnabled));
+  btnBeatHaptics.textContent = sound.beatHapticsEnabled ? "ON" : "OFF";
+}
+syncBeatHapticsBtn();
+if (btnBeatHaptics) {
+  btnBeatHaptics.addEventListener("click", () => {
+    sound.setBeatHapticsEnabled(!sound.beatHapticsEnabled);
+    syncBeatHapticsBtn();
+    sound.playUiClick();
+    showToast(sound.beatHapticsEnabled ? "💓 Beat Haptics ON" : "💓 Beat Haptics OFF");
   });
 }
 

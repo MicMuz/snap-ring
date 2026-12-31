@@ -129,3 +129,48 @@ export function previewMatchingSectors(board, incomingColors, sectorShift, secto
   return matched;
 }
 
+export const JOURNEY_CHAPTERS = [
+  { id: "ocean", name: "Deep Ocean", icon: "🌊", theme: "ocean", bpm: 82, particle: "bubble", startRing: 0 },
+  { id: "sakura", name: "Sakura Drift", icon: "🌸", theme: "sakura", bpm: 94, particle: "petal", startRing: 10 },
+  { id: "neon", name: "Neon City", icon: "⚡", theme: "neon", bpm: 108, particle: "grid", startRing: 20 },
+  { id: "ember", name: "Solar Ember", icon: "🔥", theme: "ember", bpm: 118, particle: "ember", startRing: 30 },
+  { id: "supernova", name: "Supernova", icon: "✨", theme: "cyber", bpm: 128, particle: "star", startRing: 40 }
+];
+
+export function getJourneyChapter(ringsSnapped) {
+  const r = Math.max(0, Number(ringsSnapped) || 0);
+  const idx = Math.min(JOURNEY_CHAPTERS.length - 1, Math.floor(r / 10));
+  return { index: idx, ...JOURNEY_CHAPTERS[idx] };
+}
+
+export const ZODIAC_BOSSES = [
+  { name: "Aries Core", icon: "♈", maxHp: 600, attack: "reverse", attackLabel: "🔄 SPIN REVERSAL!" },
+  { name: "Taurus Titan", icon: "♉", maxHp: 850, attack: "lock", attackLabel: "❄️ ICE LOCK!" },
+  { name: "Gemini Twin", icon: "♊", maxHp: 1100, attack: "ghost", attackLabel: "👻 GHOST SHROUD!" },
+  { name: "Solar Leo", icon: "♌", maxHp: 1400, attack: "reverse", attackLabel: "☀️ SOLAR FLARE!" },
+  { name: "Void Scorpio", icon: "♏", maxHp: 1750, attack: "lock", attackLabel: "🦂 VENOM LOCK!" },
+  { name: "Cosmic Orion", icon: "🌌", maxHp: 2200, attack: "ghost", attackLabel: "🌌 ECLIPSE SHROUD!" }
+];
+
+export function getZodiacBoss(wave) {
+  const w = Math.max(1, Math.floor(Number(wave) || 1));
+  const base = ZODIAC_BOSSES[(w - 1) % ZODIAC_BOSSES.length];
+  const loopMult = 1 + Math.floor((w - 1) / ZODIAC_BOSSES.length) * 0.55;
+  return {
+    wave: w,
+    ...base,
+    maxHp: Math.round(base.maxHp * loopMult)
+  };
+}
+
+export function evaluateBeatTiming(beatPhase, bpm = 100, windowMs = 115) {
+  const p = ((Number(beatPhase) || 0) % 1 + 1) % 1;
+  const distNorm = Math.min(p, 1 - p);
+  const beatMs = 60000 / Math.max(40, Number(bpm) || 100);
+  const distMs = Math.round(distNorm * beatMs);
+  const isOnBeat = distMs <= windowMs;
+  const grade = distMs <= windowMs * 0.5 ? "PERFECT" : isOnBeat ? "GOOD" : "MISS";
+  return { distMs, isOnBeat, grade };
+}
+
+

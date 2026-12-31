@@ -95,6 +95,7 @@ class SoundEngine {
     this.sfxVolume = Math.max(0, Math.min(1, parseFloat(localStorage.getItem("snapring_sfx_vol") ?? "0.92")));
     this.musicVolume = Math.max(0, Math.min(1, parseFloat(localStorage.getItem("snapring_music_vol") ?? "0.85")));
     this.hapticsEnabled = localStorage.getItem("snapring_haptics") !== "0";
+    this.beatHapticsEnabled = localStorage.getItem("snapring_beat_haptics") === "1";
     this.themeKey = "neon";
 
     // Mix buses
@@ -106,13 +107,18 @@ class SoundEngine {
     this.noiseBuffer = null;
 
     // Adaptive music scheduler state
-    this.musicMode = "endless"; // "endless" | "daily" | "weekly" | "zen"
+    this.musicMode = "endless"; // "endless" | "daily" | "weekly" | "zen" | "journey" | "rhythm" | "rush"
     this.musicFever = false;
     this.musicDanger = false;
     this.musicPaused = false;
+    this.zoneActive = false;
+    this.customBpm = 0;
     this._schedulerId = null;
     this._nextStepTime = 0;
     this._step = 0;
+    this._beatOriginTime = 0;
+    this._beatIndex = 0;
+    this._fallbackStartMs = typeof performance !== "undefined" ? performance.now() : Date.now();
     this._hidden = false;
 
     this._ambientEl = null;
@@ -287,25 +293,71 @@ class SoundEngine {
     return Math.max(0.0001, base * this.musicVolume);
   }
 
-  setMusicState({ mode, fever, danger, paused } = {}) {
+  setBeatHapticsEnabled(on) {
+    this.beatHapticsEnabled = Boolean(on);
+    localStorage.setItem("snapring_beat_haptics", this.beatHapticsEnabled ? "1" : "0");
+  }
+
+  getCurrentBpm() {
+    if (this.customBpm > 0) return this.customBpm;
+    return this.musicFever
+      ? 126
+      : this.musicMode === "zen"
+        ? 74
+        : this.musicMode === "puzzle"
+          ? 86
+          : this.musicMode === "rhythm"
+            ? 112
+            : this.musicMode === "weekly" || this.musicMode === "rush" || this.musicMode === "blitz"
+              ? 114
+              : 100;
+  }
+
+  getBeatPhase() {
+    const bpm = this.getCurrentBpm();
+    const beatDur = 60 / bpm;
+    if (this.ctx && this.ctx.state === "running" && this._beatOriginTime > 0) {
+      const elapsed = Math.max(0, this.ctx.currentTime - this._beatOriginTime);
+      const beats = elapsed / beatDur;
+      const phase = ((beats % 1) + 1) % 1;
+      const beatIndex = Math.floor(beats);
+      const barPhase = ((beats / 4) % 1 + 1) % 1;
+      return { phase, beatIndex, barPhase, bpm };
+    }
+    const nowMs = typeof performance !== "undefined" ? performance.now() : Date.now();
+    const elapsedSec = Math.max(0, (nowMs - this._fallbackStartMs) / 1000);
+    const beats = elapsedSec / beatDur;
+    return {
+      phase: ((beats % 1) + 1) % 1,
+      beatIndex: Math.floor(beats),
+      barPhase: ((beats / 4) % 1 + 1) % 1,
+      bpm
+    };
+  }
+
+  setMusicState({ mode, fever, danger, paused, zone, bpm } = {}) {
     if (mode !== undefined) this.musicMode = mode;
     if (fever !== undefined) this.musicFever = Boolean(fever);
     if (danger !== undefined) this.musicDanger = Boolean(danger);
     if (paused !== undefined) this.musicPaused = Boolean(paused);
+    if (zone !== undefined) this.zoneActive = Boolean(zone);
+    if (bpm !== undefined) this.customBpm = Number(bpm) || 0;
 
     if (this.ctx && this.musicGain && this.musicFilter) {
       const now = this.ctx.currentTime;
       this.musicGain.gain.setTargetAtTime(this._targetMusicGain(), now, 0.18);
-      const cutoff = this.musicPaused
-        ? 1100
-        : this.musicFever
-          ? 6800
-          : this.musicMode === "rush"
-            ? 5400
-            : this.musicMode === "zen"
-              ? 2800
-              : 4400;
-      this.musicFilter.frequency.setTargetAtTime(cutoff, now, 0.25);
+      const cutoff = this.zoneActive
+        ? 780
+        : this.musicPaused
+          ? 1100
+          : this.musicFever
+            ? 6800
+            : this.musicMode === "rush" || this.musicMode === "rhythm"
+              ? 5400
+              : this.musicMode === "zen"
+                ? 2800
+                : 4400;
+      this.musicFilter.frequency.setTargetAtTime(cutoff, now, 0.22);
     }
     this._syncAmbientStem();
   }
@@ -434,17 +486,8 @@ class SoundEngine {
   }
 
   _stepDuration() {
-    // Eighth-note step length based on current mode & Fever state
-    const bpm = this.musicFever
-      ? 126
-      : this.musicMode === "zen"
-        ? 74
-        : this.musicMode === "puzzle"
-          ? 86
-          : this.musicMode === "weekly" || this.musicMode === "rush" || this.musicMode === "blitz"
-            ? 114
-            : 100;
-    return 60 / bpm / 2;
+    // Eighth-note step length based on live BPM (supports Journey chapters & Fever)
+    return 60 / this.getCurrentBpm() / 2;
   }
 
   _duckMusic(depth = 0.5, holdSec = 0.35) {
@@ -465,6 +508,22 @@ class SoundEngine {
 
     while (this._nextStepTime < horizon) {
       const stepDur = this._stepDuration();
+      // Sync live beat clock on every quarter-note (even eighth-note steps)
+      if (this._step % 2 === 0) {
+        if (this._beatOriginTime === 0) {
+          this._beatOriginTime = this._nextStepTime;
+        }
+        this._beatIndex += 1;
+        // Optional PS5 DualSense-inspired Beat Haptics on downbeats (beats 1 & 3)
+        if (this.beatHapticsEnabled && !this.musicPaused && this._step % 4 === 0) {
+          const delayMs = Math.max(0, Math.round((this._nextStepTime - this.ctx.currentTime) * 1000));
+          setTimeout(() => {
+            if (!this._hidden && !this.musicPaused) {
+              this.vibrate(this.zoneActive ? 14 : 6);
+            }
+          }, delayMs);
+        }
+      }
       // Iter 22: Subtle swing micro-timing on odd eighth-note steps (skip in Zen)
       const swingOffset = this.musicMode !== "zen" && this._step % 2 === 1 ? stepDur * 0.08 : 0;
       this._playMusicStep(this._step, this._nextStepTime + swingOffset);
@@ -1387,6 +1446,121 @@ class SoundEngine {
       osc.start(t);
       osc.stop(t + 0.24);
     });
+  }
+
+  playZoneEnter() {
+    this.vibrate([18, 25, 30]);
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    // Deep cosmic sub-drop + shimmering fifth
+    const sub = this.ctx.createOscillator();
+    const subG = this.ctx.createGain();
+    sub.type = "sine";
+    sub.frequency.setValueAtTime(160, now);
+    sub.frequency.exponentialRampToValueAtTime(48, now + 0.45);
+    subG.gain.setValueAtTime(0.22, now);
+    subG.gain.exponentialRampToValueAtTime(0.0001, now + 0.52);
+    sub.connect(subG);
+    subG.connect(this.sfxGain);
+    sub.start(now);
+    sub.stop(now + 0.54);
+
+    [392.0, 587.33, 783.99].forEach((f, idx) => {
+      const t = now + idx * 0.05;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.11, t + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      if (this.shimmerSend) g.connect(this.shimmerSend);
+      osc.start(t);
+      osc.stop(t + 0.62);
+    });
+  }
+
+  playZoneDetonate(count = 6) {
+    this.vibrate([25, 30, 50]);
+    if (!this._ready()) return;
+    this._duckMusic(0.32, 0.55);
+    const now = this.ctx.currentTime;
+    const chord = [261.63, 329.63, 392.0, 523.25, 659.25, 783.99, 1046.5];
+    const voices = Math.min(chord.length, Math.max(4, Math.ceil(count / 2)));
+    for (let i = 0; i < voices; i++) {
+      const t = now + i * 0.04;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = i < 3 ? "sawtooth" : "triangle";
+      osc.frequency.setValueAtTime(chord[i], t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.11, t + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.85);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      if (this.shimmerSend) g.connect(this.shimmerSend);
+      osc.start(t);
+      osc.stop(t + 0.88);
+    }
+  }
+
+  playBeatSnap(groove = 1) {
+    this.vibrate(10);
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    const scale = this.kit.notes || PENTATONIC;
+    const note = scale[Math.min(scale.length - 1, Math.max(0, groove % scale.length))];
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(note * 2, now);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.11, now + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+    osc.connect(g);
+    g.connect(this.sfxGain);
+    if (this.shimmerSend) g.connect(this.shimmerSend);
+    osc.start(now);
+    osc.stop(now + 0.26);
+  }
+
+  playSweepSlice(combo = 1) {
+    this.vibrate(12);
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    const freq = PENTATONIC[Math.min(PENTATONIC.length - 1, Math.max(0, combo))];
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.exponentialRampToValueAtTime(freq * 1.25, now + 0.14);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.13, now + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+    osc.connect(g);
+    g.connect(this.sfxGain);
+    if (this.shimmerSend) g.connect(this.shimmerSend);
+    osc.start(now);
+    osc.stop(now + 0.24);
+  }
+
+  playBossHit(isBarrage = false) {
+    this.vibrate(isBarrage ? [20, 20, 35] : 16);
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = isBarrage ? "sawtooth" : "triangle";
+    osc.frequency.setValueAtTime(isBarrage ? 220 : 180, now);
+    osc.frequency.exponentialRampToValueAtTime(isBarrage ? 72 : 85, now + 0.22);
+    g.gain.setValueAtTime(isBarrage ? 0.18 : 0.12, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+    osc.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.28);
   }
 }
 
