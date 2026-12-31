@@ -15,7 +15,8 @@ import {
   getZodiacBoss,
   evaluateBeatTiming,
   computeSweepScore,
-  computeBeatBonus
+  computeBeatBonus,
+  computeRunRank
 } from "../game-core.js";
 
 const emptyBoard = () => Array.from({ length: SECTORS }, () => []);
@@ -252,6 +253,15 @@ test("computeBeatBonus differentiates PERFECT vs GOOD beat grades and scales wit
   assert.equal(good.zoneGain, 8);
   assert.equal(perfFever.pts, perf.pts * 2);
 });
+
+test("computeRunRank awards ascending C -> B -> A -> S -> S+ grades", () => {
+  assert.equal(computeRunRank(200, 1, 0, 0, 3).rank, "C");
+  assert.equal(computeRunRank(900, 2, 1, 1, 8).rank, "B");
+  assert.equal(computeRunRank(2100, 3, 2, 3, 15).rank, "A");
+  assert.equal(computeRunRank(4500, 4, 4, 6, 25).rank, "S");
+  assert.equal(computeRunRank(7200, 5, 8, 10, 40).rank, "S+");
+});
+
 
 
 

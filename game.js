@@ -16,7 +16,8 @@ import {
   getZodiacBoss,
   evaluateBeatTiming,
   computeSweepScore,
-  computeBeatBonus
+  computeBeatBonus,
+  computeRunRank
 } from "./game-core.js";
 import { PUZZLE_STAGES, clonePuzzleBoard, getDailyPuzzleIndex } from "./puzzles.js";
 import { ReplayRecorder } from "./replay-recorder.js";
@@ -106,10 +107,19 @@ const THEMES = {
     gridLine: "rgba(251, 146, 60, 0.09)",
     danger: "#EF4444",
     unlockBy: "daily_win"
+  },
+  aurora: {
+    name: "Aurora Prism",
+    colors: ["#2DD4BF", "#C77DFF", "#FFD166", "#38BDF8", "#FB7185"],
+    emojis: ["🩵", "🟣", "⭐", "💎", "🌸"],
+    core: "#151230",
+    coreStroke: "#2DD4BF",
+    gridLine: "rgba(45, 212, 191, 0.1)",
+    danger: "#FB7185"
   }
 };
 
-const THEME_ORDER = ["neon", "wood", "paper", "cyber", "sakura", "ocean", "ember"];
+const THEME_ORDER = ["neon", "aurora", "wood", "paper", "cyber", "sakura", "ocean", "ember"];
 
 const MILESTONES = [
   { id: "first_cascade", icon: "✨", title: "Chain Spark", desc: "Trigger a 2×+ cascade in one snap" },
@@ -260,6 +270,9 @@ const btnRerollPerk = document.getElementById("btn-reroll-perk");
 const gameoverDialog = document.getElementById("gameover-dialog");
 const gameoverEyebrow = document.getElementById("gameover-eyebrow");
 const gameoverTitle = document.getElementById("gameover-title");
+const finalRankBadge = document.getElementById("final-rank-badge");
+const finalRankTitle = document.getElementById("final-rank-title");
+const finalTelemetry = document.getElementById("final-telemetry");
 const finalScoreEl = document.getElementById("final-score");
 const finalComboEl = document.getElementById("final-combo");
 const finalRingsEl = document.getElementById("final-rings");
@@ -371,6 +384,10 @@ let sweepPrevSector = -1; // Previous sector crossed by Rhythm Sweeper arm
 let sweepWaveCombo = 0; // Consecutive sectors sliced by the Rhythm Sweeper arm
 let zoneLastTickSec = 0; // Tracks final-2s Ring Zone countdown heartbeat
 let supernovaTimer = 0; // 16-ray radial starburst on Ring Zone detonation
+let runPerfectSnaps = 0; // v10.0 Perfect Snap telemetry for Run Rank
+let runOnBeatSnaps = 0; // v10.0 On-Beat snap telemetry for Run Rank
+let runSupernovas = 0; // v10.0 Ring Zone Supernova count
+let nextIncomingColors = null; // v10.0 Tactical NEXT ring lookahead queue
 const worldParticles = Array.from({ length: 26 }, () => ({
   x: Math.random() * 420,
   y: Math.random() * 680,
@@ -755,7 +772,8 @@ function spawnIncoming(isFirst = false) {
   }
 
   let dir = ringsSnapped % 2 === 0 ? 1 : -1;
-  const colors = generateRingColors(isFirst);
+  const colors = !isFirst && Array.isArray(nextIncomingColors) ? nextIncomingColors : generateRingColors(isFirst);
+  nextIncomingColors = generateRingColors(false);
   const locks = new Array(SECTORS).fill(false);
 
   // Locked segments: start appearing from Ring 5+ (extra frequent in Weekly Challenge!)
@@ -1066,6 +1084,10 @@ function resetGame(newMode = mode) {
   sweepWaveCombo = 0;
   zoneLastTickSec = 0;
   supernovaTimer = 0;
+  runPerfectSnaps = 0;
+  runOnBeatSnaps = 0;
+  runSupernovas = 0;
+  nextIncomingColors = null;
   document.body.classList.remove("zone-active");
   currentBoss = mode === "rush" ? { ...getZodiacBoss(1), hp: getZodiacBoss(1).maxHp, turnsUntilAttack: 4 } : null;
   if (mode === "journey") {
@@ -1163,6 +1185,7 @@ function handleSnap() {
   // Normalize angle to nearest sector offset & evaluate Perfect Snap precision
   const { sectorShift, isPerfect } = getSnapPrecision(incoming.angle, SECTORS);
   if (isPerfect && mode !== "puzzle") {
+    runPerfectSnaps += 1;
     const perfectPts = Math.round(75 * (feverTimer > 0 ? 2 : 1));
     score += perfectPts;
     aimCharge = Math.min(1, aimCharge + 0.2);
@@ -1183,6 +1206,7 @@ function handleSnap() {
     const beat = sound.getBeatPhase();
     const timing = evaluateBeatTiming(beat.phase, beat.bpm, 115);
     if (timing.isOnBeat) {
+      runOnBeatSnaps += 1;
       grooveStreak += 1;
       const { pts: groovePts, zoneGain } = computeBeatBonus(timing.grade, grooveStreak, feverTimer > 0);
       score += groovePts;
@@ -1289,7 +1313,7 @@ function spawnFloater(x, y, text, color = "#FFFFFF", size = 18) {
 }
 
 function applyThemeByKey(key) {
-  const idx = THEME_KEYS.indexOf(key);
+  const idx = THEME_ORDER.indexOf(key);
   if (idx === -1) return;
   themeIdx = idx;
   document.body.dataset.theme = key;
@@ -1360,6 +1384,7 @@ function detonateRingZone() {
   }
   zoneFrozenCount = 0;
   if (frozenPopped > 0) {
+    runSupernovas += 1;
     board = collapseBoard(board, toRemove);
     const feverMult = feverTimer > 0 ? 2 : 1;
     const bonus = Math.round(frozenPopped * 95 * (1 + frozenPopped * 0.08) * feverMult);
@@ -2042,7 +2067,8 @@ function buildShareText(wonDaily) {
                 ? `Cleared in ${ringsSnapped}/${stage.maxMoves} taps ⭐`
                 : `Out of taps (${ringsSnapped}/${stage.maxMoves})`
               : `Rings: ${ringsSnapped}`;
-  return `${header}\n${emojis}\nScore: ${score.toLocaleString()} | Max: ${maxCascade}×\n${status}`;
+  const { rank: runRank } = computeRunRank(score, maxCascade, runPerfectSnaps, runOnBeatSnaps, ringsSnapped);
+  return `${header} [Rank ${runRank}]\n${emojis}\nScore: ${score.toLocaleString()} | Max: ${maxCascade}×\n${status}`;
 }
 
 /* === Leaderboard (Offline-First Personal + Weekly Rivals) === */
@@ -2389,6 +2415,23 @@ async function shareScoreCardImage() {
   octx.font = "900 42px system-ui, sans-serif";
   octx.fillText("SNAP RING", 300, 104);
 
+  // v10.0 Stamp Run Rank Badge in top-right of PNG Score Card
+  const cardRank = computeRunRank(score, maxCascade, runPerfectSnaps, runOnBeatSnaps, ringsSnapped);
+  octx.save();
+  octx.fillStyle = "rgba(11, 15, 26, 0.72)";
+  octx.strokeStyle = cardRank.color;
+  octx.lineWidth = 3;
+  octx.beginPath();
+  octx.roundRect(496, 36, 68, 56, 14);
+  octx.fill();
+  octx.stroke();
+  octx.fillStyle = cardRank.color;
+  octx.font = "900 30px system-ui, sans-serif";
+  octx.textAlign = "center";
+  octx.textBaseline = "middle";
+  octx.fillText(cardRank.rank, 530, 65);
+  octx.restore();
+
   // Snapshot of the actual concentric ring board
   const snapCx = 300;
   const snapCy = 325;
@@ -2499,7 +2542,18 @@ function triggerGameOver(wonDaily = false) {
   sound.setMusicState({ paused: true, fever: false, danger: false, zone: false, bpm: 0 });
 
   const rank = mode === "puzzle" ? null : recordRunToLeaderboard(mode, score, maxCascade, ringsSnapped);
-  if (wonDaily || rank === 1) {
+  const rankInfo = computeRunRank(score, maxCascade, runPerfectSnaps, runOnBeatSnaps, ringsSnapped);
+  if (finalRankBadge && finalRankTitle && finalTelemetry) {
+    finalRankBadge.textContent = rankInfo.rank;
+    finalRankBadge.style.color = rankInfo.color;
+    finalRankBadge.style.borderColor = rankInfo.color;
+    finalRankTitle.textContent = rankInfo.title;
+    const superPart = runSupernovas > 0 ? ` • ⚡ ${runSupernovas} Zone` : "";
+    finalTelemetry.textContent = `✨ ${runPerfectSnaps} Perfect • ♪ ${runOnBeatSnaps} On-Beat${superPart}`;
+  }
+  if (rankInfo.rank === "S+" || rankInfo.rank === "S") {
+    sound.playRankFanfare?.(rankInfo.rank);
+  } else if (wonDaily || rank === 1) {
     sound.playHighScore();
   } else {
     sound.playGameOver();
@@ -3552,17 +3606,68 @@ function render(now, dt) {
     ctx.stroke();
   }
 
-  // Core center label (combo or shield icon)
-  ctx.fillStyle = cachedTextColor;
-  ctx.font = `800 ${Math.round(coreRadius * 0.56)}px system-ui, sans-serif`;
+  // v10.0 Live Center Core Readout (Zone / Fever / Groove / Cascade / Layers Left)
+  const coreLabel =
+    zoneTimer > 0
+      ? "⚡ZONE"
+      : currentCascade >= 2
+        ? `${currentCascade}×`
+        : grooveStreak >= 2
+          ? `♪×${grooveStreak}`
+          : feverTimer > 0
+            ? "🔥2×"
+            : mode === "zen"
+              ? "∞"
+              : shieldAvailable
+                ? "🛡️"
+                : `${MAX_LAYERS - topLayer}`;
+  ctx.fillStyle =
+    zoneTimer > 0 ? "#FFD166" : grooveStreak >= 2 ? "#38BDF8" : feverTimer > 0 ? "#FFD166" : cachedTextColor;
+  const labelScale = coreLabel.length >= 4 ? 0.36 : coreLabel.length === 3 ? 0.44 : 0.56;
+  ctx.font = `800 ${Math.max(10, Math.round(coreRadius * labelScale))}px system-ui, sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(
-    currentCascade >= 2 ? `${currentCascade}×` : mode === "zen" ? "∞" : shieldAvailable ? "🛡️" : `${MAX_LAYERS - topLayer}`,
-    cx,
-    cy + 1
-  );
+  ctx.fillText(coreLabel, cx, cy + 1);
   ctx.restore();
+
+  // v10.0 Tactical NEXT Ring Preview (top-right mini concentric lookahead)
+  const previewColors =
+    mode === "puzzle"
+      ? (PUZZLE_STAGES[puzzleStageIdx]?.rings?.[ringsSnapped + 1]?.colors || null)
+      : nextIncomingColors;
+  if (previewColors && state !== "gameover") {
+    const nx = w - 32;
+    const ny = 32;
+    const nOuter = 19;
+    const nInner = 11;
+    ctx.save();
+    ctx.fillStyle = "rgba(11, 15, 26, 0.58)";
+    ctx.beginPath();
+    ctx.arc(nx, ny, nOuter + 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    for (let s = 0; s < SECTORS; s++) {
+      const sa = s * SECTOR_ANGLE - Math.PI / 2 + 0.06;
+      const ea = (s + 1) * SECTOR_ANGLE - Math.PI / 2 - 0.06;
+      const cIdx = previewColors[s];
+      ctx.beginPath();
+      ctx.arc(nx, ny, nOuter, sa, ea);
+      ctx.arc(nx, ny, nInner, ea, sa, true);
+      ctx.closePath();
+      ctx.fillStyle = cIdx === WILD ? "#FFD166" : theme.colors[cIdx] || "#FFFFFF";
+      ctx.fill();
+    }
+    ctx.fillStyle = cachedTextColor;
+    ctx.globalAlpha = 0.85;
+    ctx.font = "800 7.5px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("NEXT", nx, ny + 0.5);
+    ctx.restore();
+  }
 
   // Particles (varied glowing dots, shards, and diamond glints)
   for (let i = particles.length - 1; i >= 0; i--) {
@@ -4148,7 +4253,7 @@ const importSaveInput = document.getElementById("import-save-input");
 
 if (btnExportSave) {
   btnExportSave.addEventListener("click", () => {
-    const dump = { app: "snap-ring", version: "9.0.1", exportedAt: new Date().toISOString(), data: {} };
+    const dump = { app: "snap-ring", version: "10.0.0", exportedAt: new Date().toISOString(), data: {} };
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (k && k.startsWith("snapring_")) dump.data[k] = localStorage.getItem(k);

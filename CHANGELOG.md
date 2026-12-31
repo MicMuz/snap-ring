@@ -2,6 +2,15 @@
 
 All notable changes to **SNAP RING** are documented here. Every `.1` release ships a concrete feature or platform upgrade.
 
+## [10.0.0] — 2026-12-31
+- **SNAP RING 10.0 Landmark Edition:**
+  - **🏆 Post-Run Rank Grade (`S+ / S / A / B / C`) & Rhythm Telemetry:** Added pure `computeRunRank()` in `game-core.js`, live Perfect/On-Beat/Supernova counters, a glowing Rank Badge + telemetry bar in `#gameover-dialog`, stamped Rank badge on PNG Share Cards & Share Text, and a major-9th stereo `playRankFanfare()` for `S` / `S+` runs.
+  - **⚡ Tactical `NEXT` Ring Preview:** Pre-generates the next incoming ring and renders a sleek mini concentric `NEXT` preview ring in the top-right corner of the canvas (*Tetris Effect*-style lookahead for 2-step cascades & Ring Zone setups).
+  - **🌌 8th Flagship Theme — `Aurora Prism`:** Added iridescent cosmic teal/gold/violet `aurora` theme + C-Lydian synth kit in `audio.js`, completing a balanced 8-card 2×4 theme grid in Settings.
+  - **🎯 Live Center Core Readout:** Displays `⚡ZONE`, `🔥2×`, or `♪×N` Groove right inside the center core orb so players never have to look away from the board.
+  - **🐛 Journey Theme Transition Fix:** Fixed `applyThemeByKey()` to index `THEME_ORDER` cleanly so Journey chapters morph palettes without error.
+  - Added `computeRunRank()` unit tests (`19/19` passing); bumped Android `versionCode 22` (`10.0.0`) and `sw.js` (`snap-ring-v36`).
+
 ## [9.0.1] — 2026-12-31
 - **Full-Codebase Audit Fixes (All 8 Issues Resolved):**
   - Fixed Journey Mode 50/50 victory dialog copy (`"JOURNEY COMPLETE!"` / `"All 5 Worlds Harmonized!"` / `50/50`).

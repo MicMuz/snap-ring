@@ -192,6 +192,21 @@ export function computeBeatBonus(grade, grooveStreak = 1, isFever = false) {
   };
 }
 
+export function computeRunRank(score = 0, maxCascade = 1, perfectSnaps = 0, onBeatSnaps = 0, ringsSnapped = 0) {
+  const s = Math.max(0, Number(score) || 0);
+  const c = Math.max(1, Number(maxCascade) || 1);
+  const p = Math.max(0, Number(perfectSnaps) || 0);
+  const b = Math.max(0, Number(onBeatSnaps) || 0);
+  const r = Math.max(0, Number(ringsSnapped) || 0);
+  const rating = s + c * 320 + p * 120 + b * 95 + r * 30;
+  if (rating >= 9000 || (s >= 6500 && c >= 4)) return { rank: "S+", color: "#FFD166", title: "COSMIC VIRTUOSO" };
+  if (rating >= 5200 || s >= 4000) return { rank: "S", color: "#C77DFF", title: "RING MASTER" };
+  if (rating >= 2600 || s >= 1800) return { rank: "A", color: "#38BDF8", title: "GROOVE ARCHITECT" };
+  if (rating >= 1100 || s >= 700) return { rank: "B", color: "#2EE59D", title: "RISING SNAPPER" };
+  return { rank: "C", color: "#94A3B8", title: "WARMING UP" };
+}
+
+
 
 
 

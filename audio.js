@@ -84,6 +84,17 @@ const THEME_KITS = {
     padWave: "triangle",
     notes: [261.63, 293.66, 349.23, 392.0, 440.0, 523.25, 587.33, 698.46], // F/C warm pent
     bass: [130.81, 87.31, 98.0, 110.0]
+  },
+  aurora: {
+    wave: "sine",
+    overWave: "triangle",
+    snapFreq: 420,
+    filterHz: 4600,
+    decay: 0.32,
+    padWave: "sine",
+    // Lush C Lydian-inspired cosmic scale (C - D - E - F# - G - B - C5 - E5)
+    notes: [261.63, 293.66, 329.63, 369.99, 392.0, 493.88, 523.25, 659.25],
+    bass: [130.81, 146.83, 123.47, 98.0]
   }
 };
 
@@ -1844,6 +1855,32 @@ class SoundEngine {
       if (this.shimmerSend) g.connect(this.shimmerSend);
       osc.start(t);
       osc.stop(t + 0.45);
+    });
+  }
+
+  playRankFanfare(rank = "S") {
+    this.vibrate(rank === "S+" ? [20, 20, 35, 20, 50] : [18, 18, 32]);
+    if (!this._ready()) return;
+    this._duckMusic(0.32, 0.75);
+    const now = this.ctx.currentTime;
+    const notes =
+      rank === "S+"
+        ? [523.25, 659.25, 783.99, 987.77, 1174.66, 1567.98]
+        : [523.25, 659.25, 783.99, 1046.5, 1318.51];
+    notes.forEach((f, idx) => {
+      const t = now + idx * 0.055;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = idx >= 3 ? "sine" : "triangle";
+      osc.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.13, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.62);
+      osc.connect(g);
+      g.connect(this._panNode((idx - (notes.length - 1) / 2) * 0.24));
+      if (this.shimmerSend) g.connect(this.shimmerSend);
+      osc.start(t);
+      osc.stop(t + 0.65);
     });
   }
 }

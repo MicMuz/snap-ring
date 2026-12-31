@@ -99,6 +99,20 @@ body[data-theme="ember"] {
   --gold: #facc15;
 }
 
+body[data-theme="aurora"] {
+  --bg: #070b18;
+  --bg-radial: #181336;
+  --surface: rgba(45, 212, 191, 0.09);
+  --surface-strong: rgba(199, 125, 255, 0.17);
+  --border: rgba(45, 212, 191, 0.26);
+  --text: #f5f3ff;
+  --muted: #a5b4fc;
+  --accent: #2dd4bf;
+  --accent-ink: #041b1b;
+  --danger: #fb7185;
+  --gold: #ffd166;
+}
+
 * {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
@@ -1426,6 +1440,51 @@ body.zone-active .phone-stage {
   min-width: 34px;
   text-align: right;
 }
+
+/* === v10.0: Post-Run Rank Badge & Rhythm Telemetry === */
+.rank-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.rank-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 48px;
+  height: 48px;
+  padding: 0 10px;
+  border-radius: 12px;
+  font-size: 1.45rem;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  background: rgba(255, 209, 102, 0.14);
+  border: 2px solid var(--gold);
+  color: var(--gold);
+  box-shadow: 0 0 16px rgba(255, 209, 102, 0.28);
+}
+.rank-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+}
+.rank-title {
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--text);
+}
+.rank-telemetry {
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
 
 
 
