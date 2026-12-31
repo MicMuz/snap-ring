@@ -211,6 +211,7 @@ function getWeekKey() {
 }
 
 const modeEndlessBtn = document.getElementById("mode-endless");
+const modeBasicBtn = document.getElementById("mode-basic");
 const modeJourneyBtn = document.getElementById("mode-journey");
 const modeRhythmBtn = document.getElementById("mode-rhythm");
 const modeDailyBtn = document.getElementById("mode-daily");
@@ -244,6 +245,7 @@ const lbTabEndless = document.getElementById("lb-tab-endless");
 const lbTabDaily = document.getElementById("lb-tab-daily");
 const lbTabWeekly = document.getElementById("lb-tab-weekly");
 const lbTabRush = document.getElementById("lb-tab-rush");
+const lbTabBasic = document.getElementById("lb-tab-basic");
 const lbTabJourney = document.getElementById("lb-tab-journey");
 const lbTabRhythm = document.getElementById("lb-tab-rhythm");
 const lbTabBlitz = document.getElementById("lb-tab-blitz");
@@ -336,6 +338,7 @@ let state = "playing"; // "playing" | "animating" | "perk" | "gameover"
 
 let score = 0;
 let bestEndless = Number(localStorage.getItem("snapring_best_endless") || 0);
+let bestBasic = Number(localStorage.getItem("snapring_best_basic") || 0);
 let bestDaily = Number(localStorage.getItem("snapring_best_daily_" + getTodayKey()) || 0);
 let bestWeekly = Number(localStorage.getItem("snapring_best_weekly_" + getWeekKey()) || 0);
 let bestBlitz = Number(localStorage.getItem("snapring_best_blitz") || 0);
@@ -781,9 +784,9 @@ function spawnIncoming(isFirst = false) {
   nextIncomingColors = generateRingColors(false);
   const locks = new Array(SECTORS).fill(false);
 
-  // Locked segments: start appearing from Ring 5+ (extra frequent in Weekly Challenge!)
+  // Locked segments: start appearing from Ring 5+ (extra frequent in Weekly Challenge; disabled in Basic!)
   const lockEvery = mode === "weekly" ? 1 : 2;
-  if (!isFirst && ringsSnapped >= 4 && ringsSnapped % lockEvery === 0) {
+  if (!isFirst && mode !== "basic" && ringsSnapped >= 4 && ringsSnapped % lockEvery === 0) {
     const lockCount = mode === "weekly" && ringsSnapped >= 10 ? 2 : ringsSnapped >= 14 ? 2 : 1;
     for (let k = 0; k < lockCount; k++) {
       const slot = Math.floor(rng() * SECTORS);
@@ -869,8 +872,8 @@ function spawnIncoming(isFirst = false) {
     }
   }
 
-  // Speed Zone: golden 2x overdrive sector every 3rd ring starting Ring 3+
-  if (!isFirst && ringsSnapped >= 2 && (ringsSnapped + 1) % 3 === 0) {
+  // Speed Zone: golden 2x overdrive sector every 3rd ring starting Ring 3+ (disabled in Basic!)
+  if (!isFirst && mode !== "basic" && ringsSnapped >= 2 && (ringsSnapped + 1) % 3 === 0) {
     speedZoneSector = Math.floor(rng() * SECTORS);
   } else {
     speedZoneSector = -1;
@@ -914,23 +917,28 @@ function updateHUD() {
     }
   }
   const best =
-    mode === "daily"
-      ? bestDaily
-      : mode === "weekly"
-        ? bestWeekly
-        : mode === "blitz"
-          ? bestBlitz
-          : mode === "rush"
-            ? bestRush
-            : mode === "journey"
-              ? bestJourney
-              : mode === "rhythm"
-                ? bestRhythm
-                : bestEndless;
+    mode === "basic"
+      ? bestBasic
+      : mode === "daily"
+        ? bestDaily
+        : mode === "weekly"
+          ? bestWeekly
+          : mode === "blitz"
+            ? bestBlitz
+            : mode === "rush"
+              ? bestRush
+              : mode === "journey"
+                ? bestJourney
+                : mode === "rhythm"
+                  ? bestRhythm
+                  : bestEndless;
   bestEl.textContent = best.toLocaleString();
   maxComboEl.textContent = `${maxCascade}×`;
 
-  if (mode === "daily") {
+  if (mode === "basic") {
+    ringStatusEl.textContent = `BASIC • RING ${ringsSnapped + 1}`;
+    nextPerkEl.textContent = "CLASSIC PURE";
+  } else if (mode === "daily") {
     ringStatusEl.textContent = `DAILY ${Math.min(ringsSnapped + 1, DAILY_TOTAL_RINGS)}/${DAILY_TOTAL_RINGS}`;
     nextPerkEl.textContent = dailyStreak.count > 0 ? `🔥 ${dailyStreak.count}D` : getTodayKey().slice(5);
   } else if (mode === "weekly") {
@@ -982,9 +990,9 @@ function updateHUD() {
     }
   }
 
-  // v7.0 Ring Zone Button
+  // v7.0 Ring Zone Button (hidden in Puzzle & Basic classic mode)
   if (btnZone) {
-    btnZone.hidden = mode === "puzzle";
+    btnZone.hidden = mode === "puzzle" || mode === "basic";
     const isZoneOn = zoneTimer > 0;
     const isZoneReady = !isZoneOn && zoneMeter >= 100;
     btnZone.classList.toggle("active", isZoneOn);
@@ -1348,7 +1356,7 @@ function damageCurrentBoss(dmg, isBarrage = false) {
 }
 
 function activateRingZone() {
-  if (state !== "playing") return;
+  if (state !== "playing" || mode === "basic") return;
   if (zoneTimer > 0) {
     detonateRingZone();
     return;
@@ -1983,6 +1991,11 @@ function saveBest() {
       bestRhythm = score;
       localStorage.setItem("snapring_best_rhythm", String(bestRhythm));
     }
+  } else if (mode === "basic") {
+    if (score > bestBasic) {
+      bestBasic = score;
+      localStorage.setItem("snapring_best_basic", String(bestBasic));
+    }
   } else if (mode === "endless" && score > bestEndless) {
     bestEndless = score;
     localStorage.setItem("snapring_best_endless", String(bestEndless));
@@ -2037,8 +2050,10 @@ function buildShareText(wonDaily) {
       : "🔴🟢🟡";
   const stage = PUZZLE_STAGES[Math.max(0, Math.min(PUZZLE_STAGES.length - 1, puzzleStageIdx))] || PUZZLE_STAGES[0];
   const header =
-    mode === "daily"
-      ? `SNAP RING #${getTodayKey()}`
+    mode === "basic"
+      ? "SNAP RING — Basic"
+      : mode === "daily"
+        ? `SNAP RING #${getTodayKey()}`
       : mode === "weekly"
         ? `SNAP RING Weekly ${getWeekKey()}`
         : mode === "journey"
@@ -2081,38 +2096,42 @@ const RIVAL_NAMES = ["KAI_99", "NOVA", "PIXELFOX", "ZED_TAP", "LUNA", "ORBITER",
 
 function getRivals(targetMode) {
   const seedKey =
-    targetMode === "daily"
-      ? `DAILY-RIVALS-${getTodayKey()}`
-      : targetMode === "weekly"
-        ? `WEEKLY-RIVALS-${getWeekKey()}`
-        : targetMode === "rush"
-          ? "RUSH-RIVALS-V3"
-          : targetMode === "journey"
-            ? "JOURNEY-RIVALS-V1"
-            : targetMode === "rhythm"
-              ? "RHYTHM-RIVALS-V1"
-              : targetMode === "blitz"
-                ? "BLITZ-RIVALS-V1"
-                : targetMode === "zen"
-                  ? "ZEN-RIVALS-V1"
-                  : "ENDLESS-RIVALS-W1";
+    targetMode === "basic"
+      ? "BASIC-RIVALS-V1"
+      : targetMode === "daily"
+        ? `DAILY-RIVALS-${getTodayKey()}`
+        : targetMode === "weekly"
+          ? `WEEKLY-RIVALS-${getWeekKey()}`
+          : targetMode === "rush"
+            ? "RUSH-RIVALS-V3"
+            : targetMode === "journey"
+              ? "JOURNEY-RIVALS-V1"
+              : targetMode === "rhythm"
+                ? "RHYTHM-RIVALS-V1"
+                : targetMode === "blitz"
+                  ? "BLITZ-RIVALS-V1"
+                  : targetMode === "zen"
+                    ? "ZEN-RIVALS-V1"
+                    : "ENDLESS-RIVALS-W1";
   const r = mulberry32(hashString(seedKey));
   const baseScores =
-    targetMode === "daily"
-      ? [6400, 5100, 4200, 3300, 2450, 1750, 1100]
-      : targetMode === "weekly"
-        ? [16500, 13200, 10400, 8100, 5900, 4100, 2400]
-        : targetMode === "rush"
-          ? [18000, 14500, 11200, 8500, 6200, 4100, 2300]
-          : targetMode === "journey"
-            ? [19500, 15200, 11800, 8600, 6100, 3900, 2100]
-            : targetMode === "rhythm"
-              ? [15800, 12400, 9400, 6900, 4800, 3100, 1600]
-              : targetMode === "blitz"
-                ? [9800, 7900, 6200, 4700, 3400, 2200, 1200]
-                : targetMode === "zen"
-                  ? [11000, 8400, 6300, 4600, 3100, 1900, 1000]
-                  : [12500, 9200, 6800, 4900, 3200, 1900, 950];
+    targetMode === "basic"
+      ? [9200, 7100, 5300, 3900, 2600, 1600, 850]
+      : targetMode === "daily"
+        ? [6400, 5100, 4200, 3300, 2450, 1750, 1100]
+        : targetMode === "weekly"
+          ? [16500, 13200, 10400, 8100, 5900, 4100, 2400]
+          : targetMode === "rush"
+            ? [18000, 14500, 11200, 8500, 6200, 4100, 2300]
+            : targetMode === "journey"
+              ? [19500, 15200, 11800, 8600, 6100, 3900, 2100]
+              : targetMode === "rhythm"
+                ? [15800, 12400, 9400, 6900, 4800, 3100, 1600]
+                : targetMode === "blitz"
+                  ? [9800, 7900, 6200, 4700, 3400, 2200, 1200]
+                  : targetMode === "zen"
+                    ? [11000, 8400, 6300, 4600, 3100, 1900, 1000]
+                    : [12500, 9200, 6800, 4900, 3200, 1900, 950];
 
   return baseScores.map((base, idx) => {
     const jitter = Math.round((r() - 0.5) * 450);
@@ -2134,6 +2153,7 @@ function getRivals(targetMode) {
 }
 
 function getLbStorageKey(targetMode) {
+  if (targetMode === "basic") return "snapring_lb_basic";
   if (targetMode === "daily") return `snapring_lb_daily_${getTodayKey()}`;
   if (targetMode === "weekly") return `snapring_lb_weekly_${getWeekKey()}`;
   if (targetMode === "rush") return "snapring_lb_rush";
@@ -2202,6 +2222,7 @@ function renderLeaderboard(targetMode = lbViewMode) {
   lbViewMode = targetMode;
   const tabs = [
     [lbTabEndless, "endless"],
+    [lbTabBasic, "basic"],
     [lbTabJourney, "journey"],
     [lbTabRhythm, "rhythm"],
     [lbTabDaily, "daily"],
@@ -3934,6 +3955,7 @@ function setActiveMode(nextMode, force = false) {
   challengeTarget = 0;
   const buttons = [
     [modeEndlessBtn, "endless"],
+    [modeBasicBtn, "basic"],
     [modeJourneyBtn, "journey"],
     [modeRhythmBtn, "rhythm"],
     [modeDailyBtn, "daily"],
@@ -3951,6 +3973,7 @@ function setActiveMode(nextMode, force = false) {
   }
   resetGame(nextMode);
   sound.playUiClick();
+  if (nextMode === "basic") showToast("🟢 Basic Mode — Pure Classic Prototype (No Twists/Bombs/Perks)");
   if (nextMode === "journey") showToast("🌌 Journey Mode — 5 Evolving Worlds (50 Rings)");
   if (nextMode === "rhythm") showToast("🎵 Rhythm Sweeper — Beat Arm Slices Matches!");
   if (nextMode === "daily") showToast(`📅 Daily Ring #${getTodayKey()}`);
@@ -3965,6 +3988,7 @@ function setActiveMode(nextMode, force = false) {
 }
 
 modeEndlessBtn.addEventListener("click", () => setActiveMode("endless"));
+if (modeBasicBtn) modeBasicBtn.addEventListener("click", () => setActiveMode("basic"));
 if (modeJourneyBtn) modeJourneyBtn.addEventListener("click", () => setActiveMode("journey"));
 if (modeRhythmBtn) modeRhythmBtn.addEventListener("click", () => setActiveMode("rhythm"));
 modeDailyBtn.addEventListener("click", () => setActiveMode("daily"));
@@ -4065,6 +4089,7 @@ btnLeaderboard.addEventListener("click", () => {
 btnCloseLb.addEventListener("click", () => leaderboardDialog.close("close"));
 
 lbTabEndless.addEventListener("click", () => renderLeaderboard("endless"));
+if (lbTabBasic) lbTabBasic.addEventListener("click", () => renderLeaderboard("basic"));
 if (lbTabJourney) lbTabJourney.addEventListener("click", () => renderLeaderboard("journey"));
 if (lbTabRhythm) lbTabRhythm.addEventListener("click", () => renderLeaderboard("rhythm"));
 lbTabDaily.addEventListener("click", () => renderLeaderboard("daily"));
@@ -4287,7 +4312,7 @@ const importSaveInput = document.getElementById("import-save-input");
 
 if (btnExportSave) {
   btnExportSave.addEventListener("click", () => {
-    const dump = { app: "snap-ring", version: "10.6.0", exportedAt: new Date().toISOString(), data: {} };
+    const dump = { app: "snap-ring", version: "10.7.0", exportedAt: new Date().toISOString(), data: {} };
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (k && k.startsWith("snapring_")) dump.data[k] = localStorage.getItem(k);
@@ -4628,6 +4653,7 @@ function restoreSavedRun() {
     // Sync top mode pill active state
     const modeButtons = [
       [modeEndlessBtn, "endless"],
+      [modeBasicBtn, "basic"],
       [modeJourneyBtn, "journey"],
       [modeRhythmBtn, "rhythm"],
       [modeDailyBtn, "daily"],

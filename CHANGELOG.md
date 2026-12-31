@@ -2,6 +2,10 @@
 
 All notable changes to **SNAP RING** are documented here. Every `.1` release ships a concrete feature or platform upgrade.
 
+## [10.7.0] — 2026-12-31
+- **Basic Mode (Original Classic Prototype):** Added a new **`Basic`** mode pill (`#mode-basic`) and dedicated **`Basic`** leaderboard tab (`#lb-tab-basic`, `snapring_lb_basic`, `BASIC-RIVALS-V1`, `snapring_best_basic`). Plays like the very first pure SNAP RING prototype — concentric color-arc stacking & 3+ cascades up to the 9-layer Danger Line with **no Locks, Bombs, Boss Rings, Reverse/Ghost twists, Golden Speed Zone, Perks, or Ring Zone**.
+- Bumped `package.json`, `build.gradle` (`versionCode 28`), `sw.js` (`snap-ring-v42`), and `exportSave()` to **`10.7.0`**.
+
 ## [10.6.0] — 2026-12-31
 - **Match Preview Toggle (`Settings`):** Added a persistent **Match Preview** ON/OFF toggle (`#btn-match-preview`, `snapring_match_preview`, default `ON`) in Settings so players can disable the pulsing white 3+ match preview outlines on the inner board if preferred. Skipping `previewMatchingSectors()` when OFF also saves per-frame work.
 - Bumped `package.json`, `build.gradle` (`versionCode 27`), `sw.js` (`snap-ring-v41`), and `exportSave()` to **`10.6.0`**.
