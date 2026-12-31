@@ -1040,7 +1040,7 @@ function updateHUD() {
     mode: mode === "blitz" ? "weekly" : mode,
     fever: isFever,
     danger: inDanger,
-    paused: state === "perk" || state === "gameover",
+    paused: state === "paused" || state === "perk" || state === "gameover",
     zone: zoneTimer > 0,
     bpm: mode === "journey" ? getJourneyChapter(ringsSnapped).bpm : 0
   });
@@ -2114,6 +2114,10 @@ function getLbStorageKey(targetMode) {
   if (targetMode === "daily") return `snapring_lb_daily_${getTodayKey()}`;
   if (targetMode === "weekly") return `snapring_lb_weekly_${getWeekKey()}`;
   if (targetMode === "rush") return "snapring_lb_rush";
+  if (targetMode === "journey") return "snapring_lb_journey";
+  if (targetMode === "rhythm") return "snapring_lb_rhythm";
+  if (targetMode === "blitz") return "snapring_lb_blitz";
+  if (targetMode === "zen") return "snapring_lb_zen";
   return "snapring_lb_endless";
 }
 
@@ -3800,7 +3804,10 @@ function loop(now) {
     if (state === "playing") {
       // Hold-to-Aim focus charge / drain (engages after 120ms hold)
       if (pointerIsDown && performance.now() - pointerDownAt > 120 && aimCharge > 0.04) {
-        aimSlowActive = true;
+        if (!aimSlowActive) {
+          aimSlowActive = true;
+          sound.playAimStart?.();
+        }
         aimCharge = Math.max(0, aimCharge - rawDt * 0.55);
       } else {
         aimSlowActive = false;
@@ -4254,7 +4261,7 @@ const importSaveInput = document.getElementById("import-save-input");
 
 if (btnExportSave) {
   btnExportSave.addEventListener("click", () => {
-    const dump = { app: "snap-ring", version: "10.5.0", exportedAt: new Date().toISOString(), data: {} };
+    const dump = { app: "snap-ring", version: "10.5.1", exportedAt: new Date().toISOString(), data: {} };
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (k && k.startsWith("snapring_")) dump.data[k] = localStorage.getItem(k);

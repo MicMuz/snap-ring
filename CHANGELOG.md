@@ -2,6 +2,14 @@
 
 All notable changes to **SNAP RING** are documented here. Every `.1` release ships a concrete feature or platform upgrade.
 
+## [10.5.1] — 2026-12-31
+- **v10.5 Audit Fixes:**
+  - Wired `sound.playAimStart()` (`SD-22`) to the `false → true` transition of Hold-to-Aim (`aimSlowActive`) in `game.js`.
+  - Added `cancelScheduledValues(now)` before `setTargetAtTime` in `audio.js` (`setMusicState`, `setMusicEnabled`, `setMusicVolume`, `setSfxEnabled`, `setSfxVolume`) so lookahead filter breathing and ducking ramps never override Ring Zone (`780 Hz`), Pause (`1100 Hz`), or Music Mute.
+  - Isolated per-mode personal leaderboard storage keys for `journey`, `rhythm`, `blitz`, and `zen` in `getLbStorageKey()` so they no longer mix into `snapring_lb_endless`.
+  - Included `state === "paused"` in `updateFeverHud()`'s `setMusicState({ paused })` call, explicitly mapped `aurora` to `ambient-ocean.wav` in `_pickAmbientStem()`, and clamped `setSfxEnabled()`'s gain floor to `0.0001`.
+  - Bumped `package.json`, `build.gradle` (`versionCode 25`), `sw.js` (`snap-ring-v39`), and `exportSave()` to **`10.5.1`**.
+
 ## [10.5.0] — 2026-12-31
 - **5 Sound Design Iterations (`SD-21`–`SD-25` in `audio.js`):**
   - **`SD-21` — Theme-Scale Stereo Opening Fanfare (`playStartupChime`):** Quantized startup jingle to the active theme's scale with a warm sub-root anchor and `-0.45 → +0.45` stereo spread.

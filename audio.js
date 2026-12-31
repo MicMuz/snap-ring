@@ -199,6 +199,7 @@ class SoundEngine {
       paper: "assets/audio/ambient-solar.wav",
       sakura: "assets/audio/ambient-zen.wav",
       ocean: "assets/audio/ambient-ocean.wav",
+      aurora: "assets/audio/ambient-ocean.wav",
       ember: "assets/audio/ambient-ember.wav"
     };
     return map[this.themeKey] || "assets/audio/ambient-neon.wav";
@@ -255,7 +256,9 @@ class SoundEngine {
     this.enabled = Boolean(on);
     localStorage.setItem("snapring_sfx", this.enabled ? "1" : "0");
     if (this.sfxGain && this.ctx) {
-      this.sfxGain.gain.setTargetAtTime(this.enabled ? this.sfxVolume : 0.0001, this.ctx.currentTime, 0.02);
+      const now = this.ctx.currentTime;
+      this.sfxGain.gain.cancelScheduledValues(now);
+      this.sfxGain.gain.setTargetAtTime(this.enabled ? Math.max(0.0001, this.sfxVolume) : 0.0001, now, 0.02);
     }
   }
 
@@ -263,7 +266,9 @@ class SoundEngine {
     this.sfxVolume = Math.max(0, Math.min(1, Number(vol)));
     localStorage.setItem("snapring_sfx_vol", String(this.sfxVolume));
     if (this.sfxGain && this.ctx) {
-      this.sfxGain.gain.setTargetAtTime(this.enabled ? Math.max(0.0001, this.sfxVolume) : 0.0001, this.ctx.currentTime, 0.02);
+      const now = this.ctx.currentTime;
+      this.sfxGain.gain.cancelScheduledValues(now);
+      this.sfxGain.gain.setTargetAtTime(this.enabled ? Math.max(0.0001, this.sfxVolume) : 0.0001, now, 0.02);
     }
   }
 
@@ -271,7 +276,9 @@ class SoundEngine {
     this.musicVolume = Math.max(0, Math.min(1, Number(vol)));
     localStorage.setItem("snapring_music_vol", String(this.musicVolume));
     if (this.musicGain && this.ctx) {
-      this.musicGain.gain.setTargetAtTime(this._targetMusicGain(), this.ctx.currentTime, 0.05);
+      const now = this.ctx.currentTime;
+      this.musicGain.gain.cancelScheduledValues(now);
+      this.musicGain.gain.setTargetAtTime(this._targetMusicGain(), now, 0.05);
     }
     this._syncAmbientStem();
   }
@@ -281,7 +288,9 @@ class SoundEngine {
     localStorage.setItem("snapring_music", this.musicEnabled ? "1" : "0");
     if (!this.musicEnabled) {
       if (this.musicGain && this.ctx) {
-        this.musicGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.08);
+        const now = this.ctx.currentTime;
+        this.musicGain.gain.cancelScheduledValues(now);
+        this.musicGain.gain.setTargetAtTime(0.0001, now, 0.08);
       }
       this.stopMusicLoop();
       this._syncAmbientStem();
@@ -289,7 +298,9 @@ class SoundEngine {
     }
     this.unlock();
     if (this.musicGain && this.ctx) {
-      this.musicGain.gain.setTargetAtTime(this._targetMusicGain(), this.ctx.currentTime, 0.15);
+      const now = this.ctx.currentTime;
+      this.musicGain.gain.cancelScheduledValues(now);
+      this.musicGain.gain.setTargetAtTime(this._targetMusicGain(), now, 0.15);
     }
     this.startMusicLoop();
     this._syncAmbientStem();
@@ -363,6 +374,7 @@ class SoundEngine {
 
     if (this.ctx && this.musicGain && this.musicFilter) {
       const now = this.ctx.currentTime;
+      this.musicGain.gain.cancelScheduledValues(now);
       this.musicGain.gain.setTargetAtTime(this._targetMusicGain(), now, 0.18);
       const cutoff = this.zoneActive
         ? 780
@@ -375,6 +387,7 @@ class SoundEngine {
               : this.musicMode === "zen"
                 ? 2800
                 : 4400;
+      this.musicFilter.frequency.cancelScheduledValues(now);
       this.musicFilter.frequency.setTargetAtTime(cutoff, now, 0.22);
       // SD-3: Tempo-sync stereo ping-pong shimmer delay to live BPM
       const bpm = this.getCurrentBpm();
