@@ -2446,8 +2446,10 @@ async function shareScoreCardImage() {
   octx.fillStyle = goldCol;
   octx.font = "800 18px system-ui, sans-serif";
   const cardLabel =
-    mode === "daily"
-      ? `DAILY RING #${getTodayKey()}`
+    mode === "basic"
+      ? "BASIC CLASSIC"
+      : mode === "daily"
+        ? `DAILY RING #${getTodayKey()}`
       : mode === "weekly"
         ? `WEEKLY ${getWeekKey()}`
         : mode === "journey"
@@ -4312,7 +4314,7 @@ const importSaveInput = document.getElementById("import-save-input");
 
 if (btnExportSave) {
   btnExportSave.addEventListener("click", () => {
-    const dump = { app: "snap-ring", version: "10.7.0", exportedAt: new Date().toISOString(), data: {} };
+    const dump = { app: "snap-ring", version: "10.7.1", exportedAt: new Date().toISOString(), data: {} };
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (k && k.startsWith("snapring_")) dump.data[k] = localStorage.getItem(k);

@@ -2,6 +2,11 @@
 
 All notable changes to **SNAP RING** are documented here. Every `.1` release ships a concrete feature or platform upgrade.
 
+## [10.7.1] — 2026-12-31
+- **Fixed Debug Signing Keystore (`android/app/debug.keystore`):** Wired `signingConfigs.debug` to a consistent repository debug keystore so GitHub Actions and local debug APKs always share the same signing certificate. After one clean install, all future debug APK updates install **in-place without uninstalling**. (Release AAB signing remains strictly isolated via `SNAPRING_KEYSTORE_PATH` env secrets.)
+- **Basic Mode Share Card Label:** Updated `shareScoreCardImage()` to label Basic mode PNG cards as `"BASIC CLASSIC"` instead of `"ENDLESS RUN"`.
+- Bumped `package.json`, `build.gradle` (`versionCode 29`), `sw.js` (`snap-ring-v43`), and `exportSave()` to **`10.7.1`**.
+
 ## [10.7.0] — 2026-12-31
 - **Basic Mode (Original Classic Prototype):** Added a new **`Basic`** mode pill (`#mode-basic`) and dedicated **`Basic`** leaderboard tab (`#lb-tab-basic`, `snapring_lb_basic`, `BASIC-RIVALS-V1`, `snapring_best_basic`). Plays like the very first pure SNAP RING prototype — concentric color-arc stacking & 3+ cascades up to the 9-layer Danger Line with **no Locks, Bombs, Boss Rings, Reverse/Ghost twists, Golden Speed Zone, Perks, or Ring Zone**.
 - Bumped `package.json`, `build.gradle` (`versionCode 28`), `sw.js` (`snap-ring-v42`), and `exportSave()` to **`10.7.0`**.
