@@ -2774,16 +2774,17 @@ function render(now, dt) {
   // Mode-adaptive soft atmospheric radial backdrop glow (Passes 1-7)
   ctx.save();
   const bgGlow = ctx.createRadialGradient(cx, cy, coreRadius * 0.35, cx, cy, Math.min(w, h) * 0.58);
+  const activeThemeKey = THEME_ORDER[themeIdx];
   const worldKind =
     mode === "journey"
       ? getJourneyChapter(ringsSnapped).particle
-      : theme.name === "Deep Ocean"
+      : activeThemeKey === "ocean"
         ? "bubble"
-        : theme.name === "Sakura Bloom"
+        : activeThemeKey === "sakura"
           ? "petal"
-          : theme.name === "Ember Forge"
+          : activeThemeKey === "ember"
             ? "ember"
-            : theme.name === "Cyber Pulse"
+            : activeThemeKey === "cyber" || activeThemeKey === "aurora"
               ? "star"
               : "grid";
   const beatKick = 1 + Math.max(0, 1 - sound.getBeatPhase().phase * 2) * 0.45;
@@ -4253,7 +4254,7 @@ const importSaveInput = document.getElementById("import-save-input");
 
 if (btnExportSave) {
   btnExportSave.addEventListener("click", () => {
-    const dump = { app: "snap-ring", version: "10.0.0", exportedAt: new Date().toISOString(), data: {} };
+    const dump = { app: "snap-ring", version: "10.0.1", exportedAt: new Date().toISOString(), data: {} };
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (k && k.startsWith("snapring_")) dump.data[k] = localStorage.getItem(k);
@@ -4486,6 +4487,10 @@ function saveCurrentRun() {
       zoneMeter,
       grooveStreak,
       currentBoss,
+      runPerfectSnaps,
+      runOnBeatSnaps,
+      runSupernovas,
+      nextIncomingColors,
       dayKey: getTodayKey(),
       weekKey: getWeekKey()
     };
@@ -4538,6 +4543,10 @@ function restoreSavedRun() {
     feverTimer = Number(data.feverTimer) || 0;
     zoneMeter = Math.max(0, Math.min(100, Number(data.zoneMeter) || 0));
     grooveStreak = Math.max(0, Number(data.grooveStreak) || 0);
+    runPerfectSnaps = Math.max(0, Number(data.runPerfectSnaps) || 0);
+    runOnBeatSnaps = Math.max(0, Number(data.runOnBeatSnaps) || 0);
+    runSupernovas = Math.max(0, Number(data.runSupernovas) || 0);
+    nextIncomingColors = Array.isArray(data.nextIncomingColors) ? data.nextIncomingColors : null;
     zoneTimer = 0;
     document.body.classList.remove("zone-active");
     if (mode === "rush") {

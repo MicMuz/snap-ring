@@ -2,6 +2,12 @@
 
 All notable changes to **SNAP RING** are documented here. Every `.1` release ships a concrete feature or platform upgrade.
 
+## [10.0.1] — 2026-12-31
+- **v10.0 Audit Fixes:**
+  - Fixed `worldKind` ambient particle theme matching in `render()` to use `THEME_ORDER[themeIdx]` (`ocean`, `sakura`, `ember`, `cyber`, `aurora`) so all 5 atmospheric themes display their custom bubbles, petals, embers, and starfields outside Journey Mode.
+  - Persisted and restored `runPerfectSnaps`, `runOnBeatSnaps`, `runSupernovas`, and `nextIncomingColors` in `saveCurrentRun()` / `restoreSavedRun()`.
+  - Synced `package.json`, `build.gradle` (`versionCode 23`), `sw.js` (`snap-ring-v37`), and `exportSave()` to **`10.0.1`**.
+
 ## [10.0.0] — 2026-12-31
 - **SNAP RING 10.0 Landmark Edition:**
   - **🏆 Post-Run Rank Grade (`S+ / S / A / B / C`) & Rhythm Telemetry:** Added pure `computeRunRank()` in `game-core.js`, live Perfect/On-Beat/Supernova counters, a glowing Rank Badge + telemetry bar in `#gameover-dialog`, stamped Rank badge on PNG Share Cards & Share Text, and a major-9th stereo `playRankFanfare()` for `S` / `S+` runs.
