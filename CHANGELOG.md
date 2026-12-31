@@ -2,6 +2,32 @@
 
 All notable changes to **SNAP RING** are documented here. Every `.1` release ships a concrete feature or platform upgrade.
 
+## [6.0.0] — 2026-12-31
+- **Game Design Iteration 5 — Audio Polish, Unit Tests & v6.0.0 Release:**
+  - Fixed Web Audio startup chime resume race in `audio.js`: `_introPlayed` now triggers only once `ctx.state === "running"` or after `ctx.resume()` resolves.
+  - Restored `setSpeedPreset()` and smooth `_rampAmbientVolume()` transitions in `audio.js`, syncing ambient WAV `playbackRate` (`0.94×` Chill / `1.0×` Normal / `1.08×` Turbo).
+  - Added harmonic `playPerfectSnap()` chime in `audio.js`.
+  - Added unit tests for `getSnapPrecision()` and `previewMatchingSectors()` in `tests/game-core.test.mjs` (`13/13` passing).
+  - Synced `package.json`, `android/app/build.gradle` (`versionCode 16`), `sw.js` (`snap-ring-v30`), and `exportSave()` to **`6.0.0`**.
+
+## [5.9.0] — 2026-12-31
+- **Game Design Iteration 4 — Boss Ring Clear Rewards & Speed Zone Streak:**
+  - Clearing a **Golden Boss Ring** now awards `+350 BOSS BONUS`, ignites/extends Fever (`+3.5s`, minimum `5.5s`), and adds `+4s` in Blitz 60s.
+  - Hitting consecutive **Golden Speed Zones** builds `zoneStreak`, awarding `+100 × streak` bonus points and `⚡ ZONE STREAK ×N!` floaters (resets on miss or new run).
+
+## [5.8.0] — 2026-12-31
+- **Game Design Iteration 3 — Danger Adrenaline 1.5× Risk-Reward:**
+  - Scoring while stacked high (`layers 7–8` of `9`) in Endless, Daily, Weekly, or Boss Rush activates an `⚡ ADRENALINE 1.5×!` score multiplier, rewarding bold high-stack play alongside Clutch Saves.
+
+## [5.7.0] — 2026-12-31
+- **Game Design Iteration 2 — Live 3+ Match Preview Highlight:**
+  - Added pure `previewMatchingSectors()` in `game-core.js` to project exact 3+ cluster pops for the incoming ring's live orientation (disabled during Ghost twist).
+  - Softly pulse-outlines existing board cells that will pop and highlights true 3+ cluster landing slots in bright white in the Ghost Drop Preview.
+
+## [5.6.0] — 2026-12-31
+- **Game Design Iteration 1 — Perfect Snap Alignment Bonus:**
+  - Added `getSnapPrecision()` in `game-core.js`; snapping within `< 0.14 rad` of exact sector center awards `✨ PERFECT! +75` (doubled in Fever), refills `+20%` Hold-to-Aim `aimCharge`, spawns a gold micro-ripple, and plays a crisp `playPerfectSnap()` chime.
+
 ## [5.5.0] — 2026-12-31
 - **Opening Sound & Full Soundtrack Overhaul:**
   - Enabled `setMediaPlaybackRequiresUserGesture(false)` in `MainActivity.java` so Android launches immediately with audio + added global first-gesture unlock on web.

@@ -94,3 +94,38 @@ export function expandBombBlast(board, bombCenters, sectors = SECTORS) {
 export function collapseBoard(board, toRemoveSet) {
   return board.map((col, s) => col.filter((_, l) => !toRemoveSet.has(`${s},${l}`)));
 }
+
+export function getSnapPrecision(angle, sectors = SECTORS) {
+  const sectorAngle = (Math.PI * 2) / sectors;
+  const twoPi = Math.PI * 2;
+  const norm = ((angle % twoPi) + twoPi) % twoPi;
+  const rawIdx = norm / sectorAngle;
+  const rounded = Math.round(rawIdx);
+  const sectorShift = rounded % sectors;
+  const angleError = Math.abs(rawIdx - rounded) * sectorAngle;
+  return {
+    sectorShift,
+    angleError,
+    isPerfect: angleError < 0.14
+  };
+}
+
+export function previewMatchingSectors(board, incomingColors, sectorShift, sectors = SECTORS) {
+  const matched = new Set();
+  if (!Array.isArray(board) || !Array.isArray(incomingColors) || incomingColors.length < sectors) {
+    return matched;
+  }
+  const sim = Array.from({ length: sectors }, (_, s) => (board[s] ? board[s].slice() : []));
+  for (let i = 0; i < sectors; i++) {
+    const targetSector = (i + sectorShift) % sectors;
+    sim[targetSector].push({ color: incomingColors[i] });
+  }
+  const clusters = findMatchingClusters(sim, sectors);
+  for (const cluster of clusters) {
+    for (const [s, l] of cluster.cells) {
+      matched.add(`${s},${l}`);
+    }
+  }
+  return matched;
+}
+

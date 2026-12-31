@@ -8,7 +8,9 @@ import {
   mulberry32,
   findMatchingClusters as findMatchingClustersCore,
   expandBombBlast,
-  collapseBoard
+  collapseBoard,
+  getSnapPrecision,
+  previewMatchingSectors
 } from "./game-core.js";
 import { PUZZLE_STAGES, clonePuzzleBoard, getDailyPuzzleIndex } from "./puzzles.js";
 import { ReplayRecorder } from "./replay-recorder.js";
@@ -333,6 +335,8 @@ let dailyEmojiHistory = [];
 // New ring mechanics state
 let speedZoneSector = -1; // -1 = none, 0..5 = active golden 2x speed sector
 let zoneBoostActive = false; // 2x score multiplier for current turn
+let zoneStreak = 0; // Consecutive Golden Speed Zone hits
+let wasBossTurn = false; // True when current resolving ring was a Golden Boss Ring
 let popStreak = 0; // Consecutive scoring snaps (3 ignites Fever Mode!)
 let feverTimer = 0; // Seconds remaining in Fever Mode (max 10)
 const FEVER_DURATION = 10;
@@ -340,6 +344,8 @@ let scoredThisTurn = false;
 let slowMoTimer = 0; // Brief slow-mo pop on Clutch Save
 let clutchArmed = false; // True if player snapped while 1 ring from Danger Line
 let clutchAwardedThisTurn = false;
+let adrenalineArmed = false; // True if player snapped while stacked high (layers 7-8)
+let adrenalineAwardedThisTurn = false;
 let selectedCoreSkin = localStorage.getItem("snapring_core_skin") || "classic";
 let lbViewMode = "endless";
 let playerName = (localStorage.getItem("snapring_player_name") || "YOU").slice(0, 12);
@@ -953,6 +959,8 @@ function resetGame(newMode = mode) {
   dailyEmojiHistory = [];
   speedZoneSector = -1;
   zoneBoostActive = false;
+  zoneStreak = 0;
+  wasBossTurn = false;
   popStreak = 0;
   currentRunStreak = 0;
   feverTimer = 0;
@@ -965,6 +973,8 @@ function resetGame(newMode = mode) {
   slowMoTimer = 0;
   clutchArmed = false;
   clutchAwardedThisTurn = false;
+  adrenalineArmed = false;
+  adrenalineAwardedThisTurn = false;
   particles = [];
   floaters = [];
   beatPulses = [];
@@ -1014,23 +1024,48 @@ function handleSnap() {
     tapHint.classList.add("hidden");
   }
 
-  // Arm Clutch Save if snapping while 1 ring from the Danger Line!
-  clutchArmed = mode !== "zen" && mode !== "blitz" && maxOccupiedLayer() >= MAX_LAYERS - 1;
+  // Arm Clutch Save (layer 8) & Danger Adrenaline 1.5x (layers 7-8) when stacked high!
+  const topBeforeSnap = maxOccupiedLayer();
+  clutchArmed = mode !== "zen" && mode !== "blitz" && topBeforeSnap >= MAX_LAYERS - 1;
   clutchAwardedThisTurn = false;
+  adrenalineArmed = mode !== "zen" && mode !== "blitz" && topBeforeSnap >= MAX_LAYERS - 2;
+  adrenalineAwardedThisTurn = false;
 
   // Check if snapped inside the Golden Speed Zone!
   zoneBoostActive =
     speedZoneSector !== -1 && getPointerSector(incoming.angle) === speedZoneSector;
+  if (speedZoneSector !== -1) {
+    zoneStreak = zoneBoostActive ? zoneStreak + 1 : 0;
+  }
   if (zoneBoostActive) {
     sound.playZoneBoost();
     unlockMilestone("zone_sniper");
-    spawnFloater(cx, cy - coreRadius - 56, "⚡ SPEED ZONE 2×!", "#FFD166", 20);
+    if (zoneStreak >= 2) {
+      const streakBonus = 100 * zoneStreak;
+      score += streakBonus;
+      spawnFloater(cx, cy - coreRadius - 56, `⚡ ZONE STREAK ×${zoneStreak}! +${streakBonus}`, "#FFD166", 20);
+    } else {
+      spawnFloater(cx, cy - coreRadius - 56, "⚡ SPEED ZONE 2×!", "#FFD166", 20);
+    }
     corePulse = 0.8;
   }
 
-  // Normalize angle to nearest sector offset
-  const norm = ((incoming.angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-  const sectorShift = Math.round(norm / SECTOR_ANGLE) % SECTORS;
+  // Normalize angle to nearest sector offset & evaluate Perfect Snap precision
+  const { sectorShift, isPerfect } = getSnapPrecision(incoming.angle, SECTORS);
+  if (isPerfect && mode !== "puzzle") {
+    const perfectPts = Math.round(75 * (feverTimer > 0 ? 2 : 1));
+    score += perfectPts;
+    aimCharge = Math.min(1, aimCharge + 0.2);
+    sound.playPerfectSnap?.();
+    spawnFloater(cx, cy - coreRadius - 30, `✨ PERFECT! +${perfectPts}`, "#FFD166", 16);
+    beatPulses.push({
+      radius: coreRadius + 0.35 * ringWidth,
+      maxRadius: coreRadius + 3.2 * ringWidth,
+      color: "#FFD166",
+      alpha: 0.72,
+      width: 2.2
+    });
+  }
 
   // Drop each incoming arc radially inward into its aligned sector column
   for (let i = 0; i < SECTORS; i++) {
@@ -1054,6 +1089,7 @@ function handleSnap() {
     width: zoneBoostActive || incoming.isBoss ? 3.5 : 1.6
   });
 
+  wasBossTurn = Boolean(incoming.isBoss);
   ringsSnapped += 1;
   stats.totalRings += 1;
   saveStats();
@@ -1212,13 +1248,40 @@ function checkMatchesAndCascade() {
       }
     }
 
-    // Score calculation (including Speed Zone 2x + Fever 2x + unlock bonus)
+    // Score calculation (including Speed Zone 2x + Fever 2x + Danger Adrenaline 1.5x + unlock bonus)
     scoredThisTurn = true;
     const perkMult = activePerks.has("surge") && currentCascade >= 2 ? 1.5 : 1;
     const zoneMult = zoneBoostActive ? 2 : 1;
     const feverMult = feverTimer > 0 ? 2 : 1;
-    const gained = Math.round((totalPopped * 25 + totalUnlocked * 40) * currentCascade * perkMult * zoneMult * feverMult);
+    const adrenalineMult = adrenalineArmed && totalPopped > 0 ? 1.5 : 1;
+    const gained = Math.round(
+      (totalPopped * 25 + totalUnlocked * 40) * currentCascade * perkMult * zoneMult * feverMult * adrenalineMult
+    );
     score += gained;
+
+    if (adrenalineArmed && !adrenalineAwardedThisTurn && totalPopped > 0) {
+      adrenalineAwardedThisTurn = true;
+      spawnFloater(cx, cy + 30, "⚡ ADRENALINE 1.5×!", "#FF6B6B", 17);
+    }
+
+    // v5.9 Boss Ring Clear Reward: +350 bonus, ignite/extend Fever, +4s in Blitz
+    if (wasBossTurn && currentCascade === 1 && totalPopped > 0) {
+      wasBossTurn = false;
+      score += 350;
+      feverTimer = Math.min(FEVER_DURATION, Math.max(feverTimer + 3.5, 5.5));
+      if (mode === "blitz") {
+        blitzTimer = Math.min(99, blitzTimer + 4);
+      }
+      flashColor = "#FFD166";
+      flashAlpha = Math.max(flashAlpha, 0.28);
+      spawnFloater(
+        cx,
+        cy - coreRadius - 48,
+        mode === "blitz" ? "👑 BOSS CLEAR +350 & +4s!" : "👑 BOSS BONUS +350!",
+        "#FFD166",
+        20
+      );
+    }
 
     // Blitz 60s Mode: reward matches & cascades with extra seconds!
     if (mode === "blitz" && totalPopped > 0) {
@@ -2440,6 +2503,17 @@ function render(now, dt) {
     ctx.restore();
   }
 
+  // Compute live 3+ match preview for current incoming ring orientation (skip on Ghost twist)
+  let previewSet = null;
+  let previewShift = 0;
+  if (incoming && state === "playing") {
+    const snapInfo = getSnapPrecision(incoming.angle, SECTORS);
+    previewShift = snapInfo.sectorShift;
+    if (incoming.twist !== "ghost") {
+      previewSet = previewMatchingSectors(board, incoming.colors, previewShift, SECTORS);
+    }
+  }
+
   // Iter 6: Draw stacked board segments (damped magnetic spring physics)
   for (let s = 0; s < SECTORS; s++) {
     const col = board[s];
@@ -2455,13 +2529,31 @@ function render(now, dt) {
       cell.scale += (1 - cell.scale) * Math.min(1, dt * 16);
       if (cell.flash > 0) cell.flash = Math.max(0, cell.flash - dt * 3.5);
       drawArcSegment(s, cell.curLayer, cell.color, cell.scale, cell.flash, 0, 1, cell.locked, cell.bomb);
+
+      // v5.7 Live Match Preview: soft pulsing gold/white highlight on board cells that will pop
+      if (previewSet && previewSet.has(`${s},${l}`)) {
+        const gapAngle = 0.055;
+        const startA = s * SECTOR_ANGLE - Math.PI / 2 + gapAngle / 2;
+        const endA = (s + 1) * SECTOR_ANGLE - Math.PI / 2 - gapAngle / 2;
+        const innerR = Math.max(4, coreRadius + cell.curLayer * ringWidth + 2.5);
+        const outerR = innerR + ringWidth - 5;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, outerR, startA, endA);
+        ctx.arc(cx, cy, innerR, endA, startA, true);
+        ctx.closePath();
+        ctx.strokeStyle = "#FFFFFF";
+        ctx.globalAlpha = 0.48 + 0.34 * Math.sin(now * 0.015);
+        ctx.lineWidth = 2.1;
+        ctx.stroke();
+        ctx.restore();
+      }
     }
   }
 
-  // Iter 7: Ghost Drop Preview (match pulse + caution tint when near Danger Line)
+  // Iter 7 & v5.7: Ghost Drop Preview (true 3+ cluster pulse + caution tint when near Danger Line)
   if (incoming && state === "playing") {
-    const norm = ((incoming.angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-    const sectorShift = Math.round(norm / SECTOR_ANGLE) % SECTORS;
+    const sectorShift = previewShift;
 
     for (let i = 0; i < SECTORS; i++) {
       const targetSector = (i + sectorShift) % SECTORS;
@@ -2471,8 +2563,10 @@ function render(now, dt) {
 
       const colorIdx = incoming.colors[i];
       const below = landingLayer > 0 ? col[landingLayer - 1] : null;
+      const isClusterMatch = Boolean(previewSet && previewSet.has(`${targetSector},${landingLayer}`));
       const isDirectMatch =
-        below && (below.color === colorIdx || colorIdx === WILD || below.color === WILD);
+        isClusterMatch ||
+        (below && (below.color === colorIdx || colorIdx === WILD || below.color === WILD));
       const isDangerDrop = mode !== "zen" && mode !== "blitz" && landingLayer >= MAX_LAYERS - 1;
 
       const gapAngle = 0.055;
@@ -2489,17 +2583,19 @@ function render(now, dt) {
 
       const colHex = colorIdx === WILD ? "#FFD166" : theme.colors[colorIdx] || "#FFFFFF";
       ctx.fillStyle = isDangerDrop && !isDirectMatch ? theme.danger : colHex;
-      ctx.globalAlpha = isDirectMatch
-        ? 0.3 + 0.12 * Math.sin(now * 0.016)
-        : isDangerDrop
-          ? 0.24 + 0.08 * Math.sin(now * 0.02)
-          : 0.1;
+      ctx.globalAlpha = isClusterMatch
+        ? 0.36 + 0.16 * Math.sin(now * 0.018)
+        : isDirectMatch
+          ? 0.24 + 0.1 * Math.sin(now * 0.014)
+          : isDangerDrop
+            ? 0.24 + 0.08 * Math.sin(now * 0.02)
+            : 0.1;
       ctx.fill();
 
-      if (isDirectMatch || isDangerDrop) {
-        ctx.strokeStyle = isDirectMatch ? colHex : theme.danger;
-        ctx.globalAlpha = isDirectMatch ? 0.8 : 0.65;
-        ctx.lineWidth = isDirectMatch ? 1.9 : 1.5;
+      if (isClusterMatch || isDirectMatch || isDangerDrop) {
+        ctx.strokeStyle = isClusterMatch ? "#FFFFFF" : isDirectMatch ? colHex : theme.danger;
+        ctx.globalAlpha = isClusterMatch ? 0.92 : isDirectMatch ? 0.72 : 0.65;
+        ctx.lineWidth = isClusterMatch ? 2.2 : isDirectMatch ? 1.7 : 1.5;
         ctx.stroke();
       }
       ctx.restore();
@@ -3354,7 +3450,7 @@ const importSaveInput = document.getElementById("import-save-input");
 
 if (btnExportSave) {
   btnExportSave.addEventListener("click", () => {
-    const dump = { app: "snap-ring", version: "5.5.0", exportedAt: new Date().toISOString(), data: {} };
+    const dump = { app: "snap-ring", version: "6.0.0", exportedAt: new Date().toISOString(), data: {} };
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (k && k.startsWith("snapring_")) dump.data[k] = localStorage.getItem(k);

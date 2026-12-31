@@ -7,7 +7,9 @@ import {
   mulberry32,
   findMatchingClusters,
   expandBombBlast,
-  collapseBoard
+  collapseBoard,
+  getSnapPrecision,
+  previewMatchingSectors
 } from "../game-core.js";
 
 const emptyBoard = () => Array.from({ length: SECTORS }, () => []);
@@ -154,3 +156,37 @@ test("SPEED_PRESETS exposes Chill, Normal, and Turbo multipliers in ascending or
   assert.ok(SPEED_PRESETS.chill.mult < SPEED_PRESETS.normal.mult);
   assert.ok(SPEED_PRESETS.normal.mult < SPEED_PRESETS.turbo.mult);
 });
+
+test("getSnapPrecision detects exact sector alignment vs mid-sector misalignment", () => {
+  const sectorAngle = (Math.PI * 2) / SECTORS;
+  const exact = getSnapPrecision(sectorAngle * 2 + 0.03, SECTORS);
+  assert.equal(exact.sectorShift, 2);
+  assert.equal(exact.isPerfect, true);
+  assert.ok(exact.angleError < 0.05);
+
+  const off = getSnapPrecision(sectorAngle * 2 + sectorAngle * 0.45, SECTORS);
+  assert.equal(off.isPerfect, false);
+  assert.ok(off.angleError > 0.4);
+
+  const negWrap = getSnapPrecision(-0.02, SECTORS);
+  assert.equal(negWrap.sectorShift, 0);
+  assert.equal(negWrap.isPerfect, true);
+});
+
+test("previewMatchingSectors highlights existing and landing cells for 3+ cluster drops", () => {
+  const b = emptyBoard();
+  b[0].push(c(0), c(0));
+  b[1].push(c(1));
+
+  // Dropping color 0 onto sector 0 (shift 0) forms a 3-cell vertical match on sector 0
+  const hit = previewMatchingSectors(b, [0, 2, 2, 3, 3, 4], 0, SECTORS);
+  assert.ok(hit.has("0,0"));
+  assert.ok(hit.has("0,1"));
+  assert.ok(hit.has("0,2"));
+  assert.ok(!hit.has("1,0"));
+
+  // Shifting by 2 moves color 0 to sector 2 => no 3+ match
+  const miss = previewMatchingSectors(b, [0, 2, 2, 3, 3, 4], 2, SECTORS);
+  assert.equal(miss.size, 0);
+});
+

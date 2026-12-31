@@ -117,6 +117,9 @@ class SoundEngine {
 
     this._ambientEl = null;
     this._ambientSrc = "";
+    this._ambientFadeTimer = null;
+    this._introPlayed = false;
+    this.speedPreset = "normal";
 
     if (typeof document !== "undefined") {
       document.addEventListener("visibilitychange", () => {
@@ -130,6 +133,43 @@ class SoundEngine {
         }
       });
     }
+  }
+
+  setSpeedPreset(preset) {
+    if (preset === "chill" || preset === "normal" || preset === "turbo") {
+      this.speedPreset = preset;
+      this._syncAmbientStem();
+    }
+  }
+
+  _rampAmbientVolume(target) {
+    if (!this._ambientEl) return;
+    if (this._ambientFadeTimer) {
+      clearInterval(this._ambientFadeTimer);
+      this._ambientFadeTimer = null;
+    }
+    const clamped = Math.max(0, Math.min(1, target));
+    const start = this._ambientEl.volume;
+    if (Math.abs(clamped - start) < 0.015) {
+      this._ambientEl.volume = clamped;
+      return;
+    }
+    let step = 0;
+    const steps = 8;
+    this._ambientFadeTimer = setInterval(() => {
+      if (!this._ambientEl) {
+        clearInterval(this._ambientFadeTimer);
+        this._ambientFadeTimer = null;
+        return;
+      }
+      step += 1;
+      const t = step / steps;
+      this._ambientEl.volume = Math.max(0, Math.min(1, start + (clamped - start) * t));
+      if (step >= steps) {
+        clearInterval(this._ambientFadeTimer);
+        this._ambientFadeTimer = null;
+      }
+    }, 30);
   }
 
   _pickAmbientStem() {
@@ -165,8 +205,12 @@ class SoundEngine {
       this._ambientSrc = desired;
       this._ambientEl.src = desired;
     }
+    const rate = this.speedPreset === "chill" ? 0.94 : this.speedPreset === "turbo" ? 1.08 : 1.0;
+    if (Math.abs((this._ambientEl.playbackRate || 1) - rate) > 0.005) {
+      try { this._ambientEl.playbackRate = rate; } catch {}
+    }
     const targetVol = Math.max(0, Math.min(1, (this.musicPaused ? 0.18 : 0.48) * this.musicVolume));
-    this._ambientEl.volume = targetVol;
+    this._rampAmbientVolume(targetVol);
     if (this._ambientEl.paused) {
       this._ambientEl.play().catch(() => {});
     }
@@ -335,17 +379,24 @@ class SoundEngine {
         this._initGraph();
       }
     }
+    const maybePlayIntro = () => {
+      if (playIntro && !this._introPlayed && this.ctx && this.ctx.state === "running") {
+        this._introPlayed = true;
+        setTimeout(() => this.playStartupChime(), 40);
+      }
+    };
     if (this.ctx && this.ctx.state === "suspended") {
-      this.ctx.resume().catch(() => {});
+      this.ctx.resume().then(() => {
+        if (this.musicEnabled && !this._hidden) this.startMusicLoop();
+        maybePlayIntro();
+      }).catch(() => {});
+    } else {
+      maybePlayIntro();
     }
     if (this.ctx && this.musicEnabled && !this._hidden) {
       this.startMusicLoop();
     }
     this._syncAmbientStem();
-    if (playIntro && !this._introPlayed && this.ctx) {
-      this._introPlayed = true;
-      setTimeout(() => this.playStartupChime(), 40);
-    }
   }
 
   playStartupChime() {
@@ -1314,6 +1365,27 @@ class SoundEngine {
       if (this.shimmerSend) g.connect(this.shimmerSend);
       osc.start(t);
       osc.stop(t + 0.28);
+    });
+  }
+
+  playPerfectSnap() {
+    this.vibrate(8);
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    [880.0, 1318.51].forEach((f, idx) => {
+      const t = now + idx * 0.04;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(f, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.095, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      if (this.shimmerSend) g.connect(this.shimmerSend);
+      osc.start(t);
+      osc.stop(t + 0.24);
     });
   }
 }
