@@ -643,6 +643,7 @@ function getUnlockedThemeKeys() {
 
 const SHAPE_GLYPHS = ["●", "▲", "■", "◆", "★"];
 let showShapes = localStorage.getItem("snapring_shapes") === "1";
+let showMatchPreview = localStorage.getItem("snapring_match_preview") !== "0";
 btnShapes.classList.toggle("active", showShapes);
 btnShapes.setAttribute("aria-pressed", String(showShapes));
 
@@ -3062,7 +3063,7 @@ function render(now, dt) {
   if (incoming && state === "playing") {
     const snapInfo = getSnapPrecision(incoming.angle, SECTORS);
     previewShift = snapInfo.sectorShift;
-    if (incoming.twist !== "ghost") {
+    if (showMatchPreview && incoming.twist !== "ghost") {
       previewSet = previewMatchingSectors(board, incoming.colors, previewShift, SECTORS);
     }
   }
@@ -4286,7 +4287,7 @@ const importSaveInput = document.getElementById("import-save-input");
 
 if (btnExportSave) {
   btnExportSave.addEventListener("click", () => {
-    const dump = { app: "snap-ring", version: "10.5.2", exportedAt: new Date().toISOString(), data: {} };
+    const dump = { app: "snap-ring", version: "10.6.0", exportedAt: new Date().toISOString(), data: {} };
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (k && k.startsWith("snapring_")) dump.data[k] = localStorage.getItem(k);
@@ -4439,6 +4440,25 @@ if (btnBeatHaptics) {
     syncBeatHapticsBtn();
     sound.playUiClick();
     showToast(sound.beatHapticsEnabled ? "💓 Beat Haptics ON" : "💓 Beat Haptics OFF");
+  });
+}
+
+// Live 3+ Match Preview white-outline toggle inside Settings dialog
+const btnMatchPreview = document.getElementById("btn-match-preview");
+function syncMatchPreviewBtn() {
+  if (!btnMatchPreview) return;
+  btnMatchPreview.classList.toggle("active", showMatchPreview);
+  btnMatchPreview.setAttribute("aria-pressed", String(showMatchPreview));
+  btnMatchPreview.textContent = showMatchPreview ? "ON" : "OFF";
+}
+syncMatchPreviewBtn();
+if (btnMatchPreview) {
+  btnMatchPreview.addEventListener("click", () => {
+    showMatchPreview = !showMatchPreview;
+    localStorage.setItem("snapring_match_preview", showMatchPreview ? "1" : "0");
+    syncMatchPreviewBtn();
+    sound.playUiClick();
+    showToast(showMatchPreview ? "✨ Match Preview ON" : "✨ Match Preview OFF");
   });
 }
 

@@ -2,6 +2,10 @@
 
 All notable changes to **SNAP RING** are documented here. Every `.1` release ships a concrete feature or platform upgrade.
 
+## [10.6.0] — 2026-12-31
+- **Match Preview Toggle (`Settings`):** Added a persistent **Match Preview** ON/OFF toggle (`#btn-match-preview`, `snapring_match_preview`, default `ON`) in Settings so players can disable the pulsing white 3+ match preview outlines on the inner board if preferred. Skipping `previewMatchingSectors()` when OFF also saves per-frame work.
+- Bumped `package.json`, `build.gradle` (`versionCode 27`), `sw.js` (`snap-ring-v41`), and `exportSave()` to **`10.6.0`**.
+
 ## [10.5.2] — 2026-12-31
 - **Audit Polish Fixes:**
   - Added `cancelScheduledValues(now)` before `delayL.delayTime` and `delayR.delayTime` `setTargetAtTime` calls in `audio.js` (`setMusicState`) for artifact-free tempo-synced delay transitions on quick BPM shifts.
