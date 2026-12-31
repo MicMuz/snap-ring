@@ -323,6 +323,8 @@ let bestDaily = Number(localStorage.getItem("snapring_best_daily_" + getTodayKey
 let bestWeekly = Number(localStorage.getItem("snapring_best_weekly_" + getWeekKey()) || 0);
 let bestBlitz = Number(localStorage.getItem("snapring_best_blitz") || 0);
 let bestRush = Number(localStorage.getItem("snapring_best_rush") || 0);
+let bestJourney = Number(localStorage.getItem("snapring_best_journey") || 0);
+let bestRhythm = Number(localStorage.getItem("snapring_best_rhythm") || 0);
 let blitzTimer = BLITZ_SECONDS;
 
 // Friend Challenge Link state (?challenge=SEED&score=2450)
@@ -897,7 +899,11 @@ function updateHUD() {
           ? bestBlitz
           : mode === "rush"
             ? bestRush
-            : bestEndless;
+            : mode === "journey"
+              ? bestJourney
+              : mode === "rhythm"
+                ? bestRhythm
+                : bestEndless;
   bestEl.textContent = best.toLocaleString();
   maxComboEl.textContent = `${maxCascade}×`;
 
@@ -1407,6 +1413,17 @@ function sweepRhythmSector(sector) {
   }
   sweepWaveCombo += 1;
   board = collapseBoard(board, toRemove);
+  // Auto-mark any newly formed 3+ clusters after column collapse so sweeper chains seamlessly
+  const postClusters = findMatchingClusters();
+  for (const cluster of postClusters) {
+    for (const [cs, cl] of cluster.cells) {
+      const c = board[cs]?.[cl];
+      if (c && !c.sweepMarked) {
+        c.sweepMarked = true;
+        c.flash = 0.65;
+      }
+    }
+  }
   sectorFlash[sector] = 1;
   const pts = computeSweepScore(sliced, grooveStreak, sweepWaveCombo, feverTimer > 0);
   score += pts;
@@ -1728,8 +1745,16 @@ function checkMatchesAndCascade() {
     return;
   }
 
-  // Cascade settled — check Danger Line (Zen mode auto-trims outer layer instead of failing!)
+  // Cascade settled — check Danger Line (Ring Zone auto-detonates as bailout; Zen/Blitz auto-trim!)
   if (maxOccupiedLayer() >= MAX_LAYERS) {
+    if (zoneTimer > 0) {
+      detonateRingZone();
+      if (maxOccupiedLayer() < MAX_LAYERS) {
+        animTimer = 0.22;
+        pendingStep = checkMatchesAndCascade;
+        return;
+      }
+    }
     if (mode === "blitz") {
       clearOuterLayers(1);
       animTimer = 0.14;
@@ -1918,6 +1943,16 @@ function saveBest() {
       bestRush = score;
       localStorage.setItem("snapring_best_rush", String(bestRush));
     }
+  } else if (mode === "journey") {
+    if (score > bestJourney) {
+      bestJourney = score;
+      localStorage.setItem("snapring_best_journey", String(bestJourney));
+    }
+  } else if (mode === "rhythm") {
+    if (score > bestRhythm) {
+      bestRhythm = score;
+      localStorage.setItem("snapring_best_rhythm", String(bestRhythm));
+    }
   } else if (mode === "endless" && score > bestEndless) {
     bestEndless = score;
     localStorage.setItem("snapring_best_endless", String(bestEndless));
@@ -1976,13 +2011,17 @@ function buildShareText(wonDaily) {
       ? `SNAP RING #${getTodayKey()}`
       : mode === "weekly"
         ? `SNAP RING Weekly ${getWeekKey()}`
-        : mode === "blitz"
-          ? "SNAP RING — Blitz 60s"
-          : mode === "rush"
-            ? "SNAP RING — Boss Rush"
-            : mode === "puzzle"
-              ? `SNAP RING — Puzzle #${stage.id}: ${stage.title}`
-              : "SNAP RING — Endless";
+        : mode === "journey"
+          ? "SNAP RING — Journey"
+          : mode === "rhythm"
+            ? "SNAP RING — Rhythm Sweeper"
+            : mode === "blitz"
+              ? "SNAP RING — Blitz 60s"
+              : mode === "rush"
+                ? "SNAP RING — Connected Boss Rush"
+                : mode === "puzzle"
+                  ? `SNAP RING — Puzzle #${stage.id}: ${stage.title}`
+                  : "SNAP RING — Endless";
   const status =
     mode === "daily"
       ? wonDaily
@@ -1992,13 +2031,17 @@ function buildShareText(wonDaily) {
         ? wonDaily
           ? `Cleared ${WEEKLY_TOTAL_RINGS}/${WEEKLY_TOTAL_RINGS} 🏆`
           : `Reached ${ringsSnapped}/${WEEKLY_TOTAL_RINGS}`
-        : mode === "rush"
-          ? `Wave ${Math.floor(ringsSnapped / 3) + 1} • Rings: ${ringsSnapped}`
-          : mode === "puzzle"
-            ? wonDaily
-              ? `Cleared in ${ringsSnapped}/${stage.maxMoves} taps ⭐`
-              : `Out of taps (${ringsSnapped}/${stage.maxMoves})`
-            : `Rings: ${ringsSnapped}`;
+        : mode === "journey"
+          ? wonDaily
+            ? `Journey Complete 50/50 🌌`
+            : `Chapter ${getJourneyChapter(ringsSnapped).index + 1}/5 • Rings: ${ringsSnapped}/50`
+          : mode === "rush"
+            ? `Wave ${currentBoss ? currentBoss.wave : Math.floor(ringsSnapped / 3) + 1} • Rings: ${ringsSnapped}`
+            : mode === "puzzle"
+              ? wonDaily
+                ? `Cleared in ${ringsSnapped}/${stage.maxMoves} taps ⭐`
+                : `Out of taps (${ringsSnapped}/${stage.maxMoves})`
+              : `Rings: ${ringsSnapped}`;
   return `${header}\n${emojis}\nScore: ${score.toLocaleString()} | Max: ${maxCascade}×\n${status}`;
 }
 
@@ -2329,13 +2372,17 @@ async function shareScoreCardImage() {
       ? `DAILY RING #${getTodayKey()}`
       : mode === "weekly"
         ? `WEEKLY ${getWeekKey()}`
-        : mode === "blitz"
-          ? "BLITZ 60s RUN"
-          : mode === "rush"
-            ? "BOSS RUSH"
-            : mode === "puzzle"
-              ? `PUZZLE STAGE #${(PUZZLE_STAGES[puzzleStageIdx] || PUZZLE_STAGES[0]).id}`
-              : "ENDLESS RUN";
+        : mode === "journey"
+          ? "JOURNEY MODE"
+          : mode === "rhythm"
+            ? "RHYTHM SWEEPER"
+            : mode === "blitz"
+              ? "BLITZ 60s RUN"
+              : mode === "rush"
+                ? "CONNECTED BOSS RUSH"
+                : mode === "puzzle"
+                  ? `PUZZLE STAGE #${(PUZZLE_STAGES[puzzleStageIdx] || PUZZLE_STAGES[0]).id}`
+                  : "ENDLESS RUN";
   octx.fillText(cardLabel, 300, 58);
 
   octx.fillStyle = textCol;
@@ -2444,9 +2491,12 @@ async function shareScoreCardImage() {
 
 function triggerGameOver(wonDaily = false) {
   state = "gameover";
+  zoneTimer = 0;
+  zoneLastTickSec = 0;
+  document.body.classList.remove("zone-active");
   clearSavedRun();
   replay.stop();
-  sound.setMusicState({ paused: true, fever: false, danger: false });
+  sound.setMusicState({ paused: true, fever: false, danger: false, zone: false, bpm: 0 });
 
   const rank = mode === "puzzle" ? null : recordRunToLeaderboard(mode, score, maxCascade, ringsSnapped);
   if (wonDaily || rank === 1) {
@@ -2457,14 +2507,18 @@ function triggerGameOver(wonDaily = false) {
   const rankNote = rank ? ` • RANK #${rank}` : "";
 
   gameoverEyebrow.textContent = wonDaily
-    ? mode === "weekly"
-      ? `WEEKLY CHALLENGE CLEARED!${rankNote}`
-      : `DAILY RING CLEARED!${rankNote}`
+    ? mode === "journey"
+      ? `JOURNEY COMPLETE!${rankNote}`
+      : mode === "weekly"
+        ? `WEEKLY CHALLENGE CLEARED!${rankNote}`
+        : `DAILY RING CLEARED!${rankNote}`
     : `DANGER LINE REACHED${rankNote}`;
   gameoverTitle.textContent = wonDaily
-    ? mode === "weekly"
-      ? "You Beat This Week's Ring!"
-      : "You Beat Today's Ring!"
+    ? mode === "journey"
+      ? "All 5 Worlds Harmonized!"
+      : mode === "weekly"
+        ? "You Beat This Week's Ring!"
+        : "You Beat Today's Ring!"
     : "So Close!";
 
   finalScoreEl.textContent = score.toLocaleString();
@@ -2474,9 +2528,11 @@ function triggerGameOver(wonDaily = false) {
       ? `${ringsSnapped}/${DAILY_TOTAL_RINGS}`
       : mode === "weekly"
         ? `${ringsSnapped}/${WEEKLY_TOTAL_RINGS}`
-        : mode === "puzzle"
-          ? `${ringsSnapped}/${(PUZZLE_STAGES[puzzleStageIdx] || PUZZLE_STAGES[0]).maxMoves}`
-          : String(ringsSnapped);
+        : mode === "journey"
+          ? `${ringsSnapped}/50`
+          : mode === "puzzle"
+            ? `${ringsSnapped}/${(PUZZLE_STAGES[puzzleStageIdx] || PUZZLE_STAGES[0]).maxMoves}`
+            : String(ringsSnapped);
 
   // Show 1-time Save Run (Rewarded Video Hook) on board-overflow failures only
   btnSaveRun.hidden = wonDaily || usedSave || mode === "puzzle" || mode === "blitz";
@@ -3861,7 +3917,12 @@ btnRestart.addEventListener("click", () => {
 
 btnLeaderboard.addEventListener("click", () => {
   sound.playUiClick();
-  const initialTab = mode === "zen" || mode === "blitz" ? "endless" : mode === "puzzle" ? "puzzles" : mode;
+  const initialTab =
+    mode === "zen" || mode === "blitz" || mode === "journey" || mode === "rhythm"
+      ? "endless"
+      : mode === "puzzle"
+        ? "puzzles"
+        : mode;
   renderLeaderboard(initialTab);
   leaderboardDialog.showModal();
 });
@@ -4087,7 +4148,7 @@ const importSaveInput = document.getElementById("import-save-input");
 
 if (btnExportSave) {
   btnExportSave.addEventListener("click", () => {
-    const dump = { app: "snap-ring", version: "9.0.0", exportedAt: new Date().toISOString(), data: {} };
+    const dump = { app: "snap-ring", version: "9.0.1", exportedAt: new Date().toISOString(), data: {} };
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (k && k.startsWith("snapring_")) dump.data[k] = localStorage.getItem(k);
@@ -4317,6 +4378,9 @@ function saveCurrentRun() {
       blitzTimer,
       puzzleStageIdx,
       dailyEmojiHistory,
+      zoneMeter,
+      grooveStreak,
+      currentBoss,
       dayKey: getTodayKey(),
       weekKey: getWeekKey()
     };
@@ -4367,6 +4431,23 @@ function restoreSavedRun() {
     popStreak = Number(data.popStreak) || 0;
     currentRunStreak = Number(data.currentRunStreak) || 0;
     feverTimer = Number(data.feverTimer) || 0;
+    zoneMeter = Math.max(0, Math.min(100, Number(data.zoneMeter) || 0));
+    grooveStreak = Math.max(0, Number(data.grooveStreak) || 0);
+    zoneTimer = 0;
+    document.body.classList.remove("zone-active");
+    if (mode === "rush") {
+      currentBoss =
+        data.currentBoss && typeof data.currentBoss.hp === "number"
+          ? data.currentBoss
+          : { ...getZodiacBoss(1), hp: getZodiacBoss(1).maxHp, turnsUntilAttack: 4 };
+    } else {
+      currentBoss = null;
+    }
+    if (mode === "journey") {
+      const ch = getJourneyChapter(ringsSnapped);
+      journeyChapterIdx = ch.index;
+      applyThemeByKey(ch.theme);
+    }
     blitzTimer =
       typeof data.blitzTimer === "number" && data.blitzTimer > 0
         ? Math.min(BLITZ_SECONDS, data.blitzTimer)
@@ -4381,6 +4462,8 @@ function restoreSavedRun() {
     // Sync top mode pill active state
     const modeButtons = [
       [modeEndlessBtn, "endless"],
+      [modeJourneyBtn, "journey"],
+      [modeRhythmBtn, "rhythm"],
       [modeDailyBtn, "daily"],
       [modeWeeklyBtn, "weekly"],
       [modeBlitzBtn, "blitz"],

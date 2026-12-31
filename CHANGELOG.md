@@ -2,6 +2,17 @@
 
 All notable changes to **SNAP RING** are documented here. Every `.1` release ships a concrete feature or platform upgrade.
 
+## [9.0.1] — 2026-12-31
+- **Full-Codebase Audit Fixes (All 8 Issues Resolved):**
+  - Fixed Journey Mode 50/50 victory dialog copy (`"JOURNEY COMPLETE!"` / `"All 5 Worlds Harmonized!"` / `50/50`).
+  - Added automatic Ring Zone detonation bailout if a snap hits layer `9` while `zoneTimer > 0`.
+  - Cleared Ring Zone visual/audio state (`zoneTimer = 0`, `body.zone-active`, `zone: false, bpm: 0`) on Game Over.
+  - Persisted & restored `zoneMeter`, `grooveStreak`, `currentBoss`, active Journey chapter theme, and Journey/Rhythm mode pills in `saveCurrentRun()` / `restoreSavedRun()`.
+  - Added dedicated `bestJourney` (`snapring_best_journey`) and `bestRhythm` (`snapring_best_rhythm`) high scores in `saveBest()` and `updateHUD()`.
+  - Added accurate Journey & Rhythm Sweeper labels in `buildShareText()` and `shareScoreCardImage()`, and mapped Leaderboard `🏆` tab fallback cleanly for Journey/Rhythm.
+  - Auto-marked post-collapse 3+ clusters in `sweepRhythmSector()` so Rhythm Sweeper chains seamlessly.
+  - Synced `package.json`, `build.gradle` (`versionCode 21`), `sw.js` (`snap-ring-v35`), and `exportSave()` to **`9.0.1`**.
+
 ## [9.0.0] — 2026-12-31
 - **20-Iteration Studio Sound Design Overhaul (`audio.js`):**
   - **Master Bus & Spatial FX (SD-1..SD-3, SD-20):** Upgraded mono delay to a **tempo-synced stereo ping-pong shimmer delay**, added a **`+2.5 dB` 5.5 kHz master air high-shelf EQ** before the compressor, and added **Ring Zone `0.86×` WAV ambient pitch-drop** for true slow-motion time-warp audio.
