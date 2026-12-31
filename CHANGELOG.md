@@ -2,6 +2,13 @@
 
 All notable changes to **SNAP RING** are documented here. Every `.1` release ships a concrete feature or platform upgrade.
 
+## [10.5.2] — 2026-12-31
+- **Audit Polish Fixes:**
+  - Added `cancelScheduledValues(now)` before `delayL.delayTime` and `delayR.delayTime` `setTargetAtTime` calls in `audio.js` (`setMusicState`) for artifact-free tempo-synced delay transitions on quick BPM shifts.
+  - Added dedicated Leaderboard UI tabs (`Journey`, `Rhythm`, `Blitz`, `Zen`) in `index.html` and wired them in `game.js` (`renderLeaderboard`, click handlers, and direct active-mode opening).
+  - Added distinct deterministic rival seeds and calibrated score tables for `journey`, `rhythm`, `blitz`, and `zen` in `getRivals()`.
+  - Bumped `package.json`, `build.gradle` (`versionCode 26`), `sw.js` (`snap-ring-v40`), and `exportSave()` to **`10.5.2`**.
+
 ## [10.5.1] — 2026-12-31
 - **v10.5 Audit Fixes:**
   - Wired `sound.playAimStart()` (`SD-22`) to the `false → true` transition of Hold-to-Aim (`aimSlowActive`) in `game.js`.

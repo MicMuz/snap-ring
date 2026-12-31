@@ -394,6 +394,8 @@ class SoundEngine {
       if (this.delayL && this.delayR) {
         const dL = Math.max(0.11, Math.min(0.55, (60 / bpm) * 0.375));
         const dR = Math.max(0.15, Math.min(0.58, (60 / bpm) * 0.5));
+        this.delayL.delayTime.cancelScheduledValues(now);
+        this.delayR.delayTime.cancelScheduledValues(now);
         this.delayL.delayTime.setTargetAtTime(dL, now, 0.15);
         this.delayR.delayTime.setTargetAtTime(dR, now, 0.15);
       }

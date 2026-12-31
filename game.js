@@ -244,6 +244,10 @@ const lbTabEndless = document.getElementById("lb-tab-endless");
 const lbTabDaily = document.getElementById("lb-tab-daily");
 const lbTabWeekly = document.getElementById("lb-tab-weekly");
 const lbTabRush = document.getElementById("lb-tab-rush");
+const lbTabJourney = document.getElementById("lb-tab-journey");
+const lbTabRhythm = document.getElementById("lb-tab-rhythm");
+const lbTabBlitz = document.getElementById("lb-tab-blitz");
+const lbTabZen = document.getElementById("lb-tab-zen");
 const lbTabMilestones = document.getElementById("lb-tab-milestones");
 const lbTabStats = document.getElementById("lb-tab-stats");
 const lbTabPuzzles = document.getElementById("lb-tab-puzzles");
@@ -2082,7 +2086,15 @@ function getRivals(targetMode) {
         ? `WEEKLY-RIVALS-${getWeekKey()}`
         : targetMode === "rush"
           ? "RUSH-RIVALS-V3"
-          : "ENDLESS-RIVALS-W1";
+          : targetMode === "journey"
+            ? "JOURNEY-RIVALS-V1"
+            : targetMode === "rhythm"
+              ? "RHYTHM-RIVALS-V1"
+              : targetMode === "blitz"
+                ? "BLITZ-RIVALS-V1"
+                : targetMode === "zen"
+                  ? "ZEN-RIVALS-V1"
+                  : "ENDLESS-RIVALS-W1";
   const r = mulberry32(hashString(seedKey));
   const baseScores =
     targetMode === "daily"
@@ -2091,7 +2103,15 @@ function getRivals(targetMode) {
         ? [16500, 13200, 10400, 8100, 5900, 4100, 2400]
         : targetMode === "rush"
           ? [18000, 14500, 11200, 8500, 6200, 4100, 2300]
-          : [12500, 9200, 6800, 4900, 3200, 1900, 950];
+          : targetMode === "journey"
+            ? [19500, 15200, 11800, 8600, 6100, 3900, 2100]
+            : targetMode === "rhythm"
+              ? [15800, 12400, 9400, 6900, 4800, 3100, 1600]
+              : targetMode === "blitz"
+                ? [9800, 7900, 6200, 4700, 3400, 2200, 1200]
+                : targetMode === "zen"
+                  ? [11000, 8400, 6300, 4600, 3100, 1900, 1000]
+                  : [12500, 9200, 6800, 4900, 3200, 1900, 950];
 
   return baseScores.map((base, idx) => {
     const jitter = Math.round((r() - 0.5) * 450);
@@ -2104,7 +2124,9 @@ function getRivals(targetMode) {
           ? DAILY_TOTAL_RINGS
           : targetMode === "weekly"
             ? WEEKLY_TOTAL_RINGS
-            : Math.max(8, Math.round(42 - idx * 5)),
+            : targetMode === "journey"
+              ? 50
+              : Math.max(8, Math.round(42 - idx * 5)),
       isYou: false
     };
   });
@@ -2179,9 +2201,13 @@ function renderLeaderboard(targetMode = lbViewMode) {
   lbViewMode = targetMode;
   const tabs = [
     [lbTabEndless, "endless"],
+    [lbTabJourney, "journey"],
+    [lbTabRhythm, "rhythm"],
     [lbTabDaily, "daily"],
     [lbTabWeekly, "weekly"],
+    [lbTabBlitz, "blitz"],
     [lbTabRush, "rush"],
+    [lbTabZen, "zen"],
     [lbTabQuests, "quests"],
     [lbTabPuzzles, "puzzles"],
     [lbTabMilestones, "milestones"],
@@ -4030,12 +4056,7 @@ btnRestart.addEventListener("click", () => {
 
 btnLeaderboard.addEventListener("click", () => {
   sound.playUiClick();
-  const initialTab =
-    mode === "zen" || mode === "blitz" || mode === "journey" || mode === "rhythm"
-      ? "endless"
-      : mode === "puzzle"
-        ? "puzzles"
-        : mode;
+  const initialTab = mode === "puzzle" ? "puzzles" : mode;
   renderLeaderboard(initialTab);
   leaderboardDialog.showModal();
 });
@@ -4043,9 +4064,13 @@ btnLeaderboard.addEventListener("click", () => {
 btnCloseLb.addEventListener("click", () => leaderboardDialog.close("close"));
 
 lbTabEndless.addEventListener("click", () => renderLeaderboard("endless"));
+if (lbTabJourney) lbTabJourney.addEventListener("click", () => renderLeaderboard("journey"));
+if (lbTabRhythm) lbTabRhythm.addEventListener("click", () => renderLeaderboard("rhythm"));
 lbTabDaily.addEventListener("click", () => renderLeaderboard("daily"));
 lbTabWeekly.addEventListener("click", () => renderLeaderboard("weekly"));
+if (lbTabBlitz) lbTabBlitz.addEventListener("click", () => renderLeaderboard("blitz"));
 if (lbTabRush) lbTabRush.addEventListener("click", () => renderLeaderboard("rush"));
+if (lbTabZen) lbTabZen.addEventListener("click", () => renderLeaderboard("zen"));
 if (lbTabQuests) lbTabQuests.addEventListener("click", () => renderLeaderboard("quests"));
 if (btnPause) btnPause.addEventListener("click", () => { sound.playUiClick(); pauseGame(); });
 if (btnClosePause) btnClosePause.addEventListener("click", () => resumeGame());
@@ -4261,7 +4286,7 @@ const importSaveInput = document.getElementById("import-save-input");
 
 if (btnExportSave) {
   btnExportSave.addEventListener("click", () => {
-    const dump = { app: "snap-ring", version: "10.5.1", exportedAt: new Date().toISOString(), data: {} };
+    const dump = { app: "snap-ring", version: "10.5.2", exportedAt: new Date().toISOString(), data: {} };
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (k && k.startsWith("snapring_")) dump.data[k] = localStorage.getItem(k);
